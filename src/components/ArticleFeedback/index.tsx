@@ -1,5 +1,4 @@
 import React, { useEffect, useId, useState } from "react";
-import Link from "@docusaurus/Link";
 import {
   feedbackAvailable, hasFeedbackToday, ratings, reasons, statisticsDisabled,
   submitFeedback, type Rating, type Reason,
@@ -53,7 +52,7 @@ export default function ArticleFeedback({ path, title }: { path: string; title: 
     <section className={styles.panel} aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className={styles.title}>这篇内容对你有帮助吗？</h2>
       {!ready ? <p>正在加载反馈设置…</p> : statisticsDisabled() ? (
-        <p>统计已关闭，文章反馈也已停用。可在<Link to="/privacy">统计设置</Link>中重新开启。</p>
+        <p>文章反馈暂不可用。</p>
       ) : !feedbackAvailable() ? (
         <p>文章反馈暂未启用。</p>
       ) : done ? (
@@ -87,7 +86,6 @@ export default function ArticleFeedback({ path, title }: { path: string; title: 
             </form>
           )}
           {error && <p role="alert">{error}</p>}
-          <small>每篇每天可反馈一次。<Link to="/privacy">统计说明与设置</Link></small>
         </>
       )}
     </section>

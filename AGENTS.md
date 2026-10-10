@@ -27,7 +27,7 @@
 ## Analytics And Search
 
 - `src/analytics/client.ts` coordinates PostHog pageviews and the external Busuanzi script on initial navigation and pathname changes. Collection requires Netlify's production build context, the configured production origin, and a browser that has not opted out. PostHog additionally requires a project token; code presence does not prove the live account is configured.
-- `src/analytics/index.ts` owns event filtering, anonymous identity configuration and daily article-feedback limits. `src/pages/privacy.tsx` provides the shared opt-out for both providers; Busuanzi counters remain on the homepage. Preserve contributors in the swizzled doc footer when changing feedback.
+- `src/analytics/index.ts` owns event filtering, anonymous identity configuration and daily article-feedback limits. The feedback UI omits the daily-limit hint, and the public statistics settings page and links have been removed. Existing browser opt-out preferences remain honored by both providers; Busuanzi counters remain on the homepage. Preserve contributors in the swizzled doc footer when changing feedback.
 - When changing analytics or deploying it, read `design/analytics-mvp.md` for the confirmed scope and `design/analytics-operations.md` for event contracts, environment variables, dashboard setup and outstanding live checks. Keep credentials out of documentation; only the public project token belongs in the browser bundle.
 - Search already uses `@easyops-cn/docusaurus-search-local` with Chinese/English document indexing. Search availability does not imply search-event tracking.
 

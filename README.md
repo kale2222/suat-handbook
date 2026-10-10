@@ -24,4 +24,4 @@ npm run build   # 构建生产版本
 
 ## 数据分析
 
-统计与文章反馈的范围见 [MVP 规格](design/analytics-mvp.md)，PostHog 开通、生产环境变量、仪表板和验收步骤见 [部署与使用说明](design/analytics-operations.md)。本地和部署预览默认不采集；正式站点需要配置项目令牌才能启用 PostHog 和反馈。访客可在页脚「统计说明与设置」中同时关闭 PostHog 与不蒜子统计。
+统计与文章反馈的范围见 [MVP 规格](design/analytics-mvp.md)，PostHog 开通、生产环境变量、仪表板和验收步骤见 [部署与使用说明](design/analytics-operations.md)。本地和部署预览默认不采集；正式站点需要配置项目令牌才能启用 PostHog 和反馈。文章反馈区展示评价与可选原因，不展示每日次数提示或统计设置入口。

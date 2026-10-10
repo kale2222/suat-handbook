@@ -45,18 +45,6 @@ function stopPostHogBeforeReload(): void {
   instance.__loaded = false;
 }
 
-export function setStatisticsEnabled(enabled: boolean): boolean {
-  try {
-    window.localStorage.setItem(preferenceKey, String(!enabled));
-  } catch {
-    return false;
-  }
-  if (!enabled) stopPostHogBeforeReload();
-  // A fresh document also stops the third-party Busuanzi script and its timers.
-  window.location.reload();
-  return true;
-}
-
 export function synchronizePreferences(): void {
   window.addEventListener("storage", (event) => {
     if (event.key === preferenceKey || event.key === null) {

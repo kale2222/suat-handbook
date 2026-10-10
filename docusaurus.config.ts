@@ -108,12 +108,7 @@ const config: Config = {
     },
     footer: {
       style: "light",
-      links: [
-        {
-          title: "关于本站",
-          items: [{ label: "统计说明与设置", to: "/privacy" }],
-        },
-      ],
+      links: [],
       copyright: `开源共建 · ${new Date().getFullYear()}`,
     },
     prism: {
