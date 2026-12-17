@@ -1,0 +1,16 @@
+{
+  "$comment": "固定的深理工相关微信公众号订阅源配置。推荐配合 wewe-rss（如 https://你的域名/feeds/all.atom 或单号 /feeds/MP_WXS_xxx.atom）或任意标准 RSS/Atom/JSON Feed。也可以通过 GitHub Secret BRIEFING_FEED_URLS 覆盖（支持逗号/换行分隔，或 name|url 格式）。",
+  "timezone": "Asia/Shanghai",
+  "feeds": [
+    {
+      "name": "深圳理工大学（待填入真实 RSS 地址）",
+      "url": "",
+      "enabled": false
+    },
+    {
+      "name": "深理工书院/总务汇总源（wewe-rss all.atom）",
+      "url": "",
+      "enabled": false
+    }
+  ]
+}

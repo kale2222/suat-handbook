@@ -1,0 +1,144 @@
+name: Daily SUAT Briefing
+
+on:
+  schedule:
+    # 每天北京时间 21:30（UTC 13:30）自动拉取当天公众号推文并生成日报
+    - cron: "30 13 * * *"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "目标日期（YYYY-MM-DD，留空默认今天北京时间）"
+        required: false
+        default: ""
+      force:
+        description: "若当日日报已存在，是否强制覆盖重新生成"
+        type: boolean
+        default: false
+      dry_run:
+        description: "仅演练并打印结果，不提交也不发布"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: daily-suat-briefing
+  cancel-in-progress: false
+
+jobs:
+  generate-briefing:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Check required secrets
+        id: check_secrets
+        env:
+          HAS_LLM_KEY: ${{ secrets.BRIEFING_LLM_API_KEY != '' }}
+        run: |
+          if [ "$HAS_LLM_KEY" != "true" ]; then
+            echo "::notice::BRIEFING_LLM_API_KEY 尚未配置，跳过本次自动生成。请按 design/daily-briefing-ops.md 完成 GitHub Secrets 配置。"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install dependencies
+        if: steps.check_secrets.outputs.ready == 'true'
+        run: npm ci
+
+      - name: Fetch feeds and generate daily briefing
+        id: generate
+        if: steps.check_secrets.outputs.ready == 'true'
+        env:
+          BRIEFING_FEED_URLS: ${{ secrets.BRIEFING_FEED_URLS }}
+          BRIEFING_FEED_AUTH_HEADER: ${{ secrets.BRIEFING_FEED_AUTH_HEADER }}
+          BRIEFING_LLM_API_KEY: ${{ secrets.BRIEFING_LLM_API_KEY }}
+          BRIEFING_LLM_BASE_URL: ${{ secrets.BRIEFING_LLM_BASE_URL }}
+          BRIEFING_LLM_MODEL: ${{ secrets.BRIEFING_LLM_MODEL }}
+          INPUT_DATE: ${{ inputs.date }}
+          INPUT_FORCE: ${{ inputs.force }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          ARGS="--output-meta /tmp/briefing-meta.json"
+          if [ -n "$INPUT_DATE" ]; then
+            ARGS="$ARGS --date $INPUT_DATE"
+          fi
+          if [ "$INPUT_FORCE" = "true" ]; then
+            ARGS="$ARGS --force"
+          fi
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+
+          node scripts/briefing/generate-daily-briefing.mjs $ARGS
+
+          node -e '
+            const fs = require("fs");
+            const meta = JSON.parse(fs.readFileSync("/tmp/briefing-meta.json", "utf8"));
+            const out = process.env.GITHUB_OUTPUT;
+            fs.appendFileSync(out, `generated=${meta.generated}\n`);
+            fs.appendFileSync(out, `date=${meta.date}\n`);
+            fs.appendFileSync(out, `file_path=${meta.filePath || ""}\n`);
+            fs.appendFileSync(out, `item_count=${meta.itemCount || 0}\n`);
+            fs.appendFileSync(out, `has_affected_docs=${(meta.affectedDocs || []).length > 0}\n`);
+          '
+
+      - name: Verify production build before committing
+        if: steps.generate.outputs.generated == 'true' && inputs.dry_run != true
+        run: npm run build
+
+      - name: Commit and push daily briefing
+        if: steps.generate.outputs.generated == 'true' && inputs.dry_run != true
+        env:
+          TARGET_DATE: ${{ steps.generate.outputs.date }}
+          TARGET_FILE: ${{ steps.generate.outputs.file_path }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$TARGET_FILE"
+          if git diff --cached --quiet; then
+            echo "No briefing changes to commit."
+            exit 0
+          fi
+          git commit -m "feat(briefing): 发布 ${TARGET_DATE} 深理工简报"
+          git push
+
+      - name: Open issue when evergreen handbook docs may be affected
+        if: steps.generate.outputs.generated == 'true' && steps.generate.outputs.has_affected_docs == 'true' && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_DATE: ${{ steps.generate.outputs.date }}
+        run: |
+          TITLE="[手册同步提醒] ${TARGET_DATE} 简报涉及常青手册变动"
+          EXISTING=$(gh issue list --state all --search "\"${TITLE}\" in:title" --json number --jq 'length')
+          if [ "$EXISTING" != "0" ]; then
+            echo "Reminder issue already exists for ${TARGET_DATE}."
+            exit 0
+          fi
+
+          BODY=$(node -e '
+            const fs = require("fs");
+            const meta = JSON.parse(fs.readFileSync("/tmp/briefing-meta.json", "utf8"));
+            const lines = [
+              `今日自动生成的深理工简报（\`${meta.filePath}\`）检测到以下可能影响常青手册的校园变动，请维护者抽空核对：`,
+              "",
+              ...meta.affectedDocs.map(d => `- **${d.itemTitle}**：${d.note}（对应页面：\`${d.route}\`）`),
+              "",
+              `日报文件：\`${meta.filePath}\``
+            ];
+            console.log(lines.join("\n"));
+          ')
+
+          gh issue create --title "$TITLE" --body "$BODY"

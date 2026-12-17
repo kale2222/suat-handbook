@@ -1,0 +1,20 @@
+# 轻量级微信公众号 → RSS 订阅桥接（SQLite 单容器，无需额外数据库）
+# 上游项目：https://github.com/cooderl/wewe-rss
+# 启动方式：在同目录复制 .env.example 或直接修改 AUTH_CODE 后执行 `docker compose up -d`
+
+services:
+  wewe-rss:
+    image: cooderl/wewe-rss-sqlite:latest
+    container_name: suat-wewe-rss
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    environment:
+      - DATABASE_TYPE=sqlite
+      - AUTH_CODE=${WEWE_RSS_AUTH_CODE:-CHANGE_ME_BEFORE_START}
+      - FEED_MODE=fulltext
+      - CRON_EXPRESSION=0 12,20 * * *
+      - MAX_REQUEST_PER_MINUTE=30
+      - TZ=Asia/Shanghai
+    volumes:
+      - ./data:/app/data

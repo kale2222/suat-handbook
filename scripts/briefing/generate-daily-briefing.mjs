@@ -1,0 +1,804 @@
+#!/usr/bin/env node
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, "..", "..");
+const BRIEFINGS_DIR = path.join(REPO_ROOT, "briefings");
+const DOCS_DIR = path.join(REPO_ROOT, "docs");
+const SOURCES_PATH = path.join(__dirname, "sources.json");
+
+const ALLOWED_TAGS = new Set([
+  "重要通知",
+  "校园活动",
+  "讲座科研",
+  "截止提醒",
+  "规则变动",
+]);
+
+const SECTION_META = {
+  notice: { heading: "## 📢 重要通知", badge: "📢 重要通知" },
+  event: { heading: "## 🎯 活动与讲座", badge: "🎯 活动讲座" },
+  deadline: { heading: "## ⏰ 近期截止提醒", badge: "⏰ 截止提醒" },
+};
+
+function parseArgs(argv) {
+  const args = {
+    date: getBeijingDateString(new Date()),
+    urls: [],
+    feedFiles: [],
+    dryRun: false,
+    force: false,
+    noLlm: false,
+    outputMeta: "",
+  };
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--date" && argv[i + 1]) {
+      args.date = argv[++i];
+    } else if (arg === "--urls" && argv[i + 1]) {
+      args.urls.push(
+        ...argv[++i]
+          .split(/[,\n]/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+      );
+    } else if (arg === "--feed-file" && argv[i + 1]) {
+      args.feedFiles.push(argv[++i]);
+    } else if (arg === "--dry-run") {
+      args.dryRun = true;
+    } else if (arg === "--force") {
+      args.force = true;
+    } else if (arg === "--no-llm") {
+      args.noLlm = true;
+    } else if (arg === "--output-meta" && argv[i + 1]) {
+      args.outputMeta = argv[++i];
+    }
+  }
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(args.date)) {
+    throw new Error(`Invalid --date "${args.date}". Expected YYYY-MM-DD.`);
+  }
+  return args;
+}
+
+function getBeijingDateString(dateInput) {
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+}
+
+function decodeEntities(input) {
+  if (!input) return "";
+  return input
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) =>
+      String.fromCodePoint(parseInt(hex, 16))
+    )
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'");
+}
+
+function htmlToPlainText(html) {
+  if (!html) return "";
+  const cleaned = decodeEntities(html)
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
+    .replace(/<img[^>]*>/gi, " ")
+    .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section)[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, " ");
+
+  return cleaned
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, 6000);
+}
+
+function extractXmlTag(block, tagNames) {
+  for (const tag of tagNames) {
+    const escaped = tag.replace(":", "\\:");
+    const regex = new RegExp(`<${escaped}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`, "i");
+    const match = block.match(regex);
+    if (match && match[1]) {
+      return decodeEntities(match[1]).trim();
+    }
+  }
+  return "";
+}
+
+function extractAtomLink(block) {
+  const alt = block.match(
+    /<link\b[^>]*rel=["']alternate["'][^>]*href=["']([^"']+)["'][^>]*\/?>/i
+  );
+  if (alt?.[1]) return decodeEntities(alt[1]).trim();
+
+  const anyHref = block.match(/<link\b[^>]*href=["']([^"']+)["'][^>]*\/?>/i);
+  if (anyHref?.[1]) return decodeEntities(anyHref[1]).trim();
+
+  return extractXmlTag(block, ["link", "guid"]);
+}
+
+function parseFeedText(rawText, fallbackSourceName) {
+  const trimmed = rawText.trim();
+  if (!trimmed) return [];
+
+  // 1) JSON Feed 1.x (supported natively by wewe-rss *.json)
+  if (trimmed.startsWith("{")) {
+    const json = JSON.parse(trimmed);
+    const feedTitle = json.title || fallbackSourceName || "校园公众号";
+    const items = Array.isArray(json.items) ? json.items : [];
+    return items.map((item) => {
+      const authorName =
+        item.author?.name ||
+        (Array.isArray(item.authors) && item.authors[0]?.name) ||
+        feedTitle;
+      const content = htmlToPlainText(
+        item.content_text || item.content_html || item.summary || ""
+      );
+      return {
+        title: String(item.title || "").trim(),
+        url: String(item.url || item.external_url || item.id || "").trim(),
+        sourceName: String(authorName || feedTitle).trim(),
+        publishedDate: getBeijingDateString(
+          item.date_published || item.date_modified || ""
+        ),
+        content,
+      };
+    });
+  }
+
+  // 2) Atom 1.0 (<entry>, wewe-rss default *.atom)
+  if (/<entry[\s>]/i.test(trimmed)) {
+    const feedTitle =
+      extractXmlTag(trimmed.split(/<entry[\s>]/i)[0], ["title"]) ||
+      fallbackSourceName ||
+      "校园公众号";
+    const entries = [...trimmed.matchAll(/<entry\b[^>]*>([\s\S]*?)<\/entry>/gi)];
+    return entries.map((match) => {
+      const block = match[1];
+      const authorBlock = extractXmlTag(block, ["author"]);
+      const authorName =
+        extractXmlTag(authorBlock, ["name"]) ||
+        extractXmlTag(block, ["dc:creator"]) ||
+        feedTitle;
+      const rawContent =
+        extractXmlTag(block, ["content", "summary"]) || "";
+      const rawDate = extractXmlTag(block, ["published", "updated"]);
+      return {
+        title: htmlToPlainText(extractXmlTag(block, ["title"])),
+        url: extractAtomLink(block),
+        sourceName: htmlToPlainText(authorName) || fallbackSourceName || "校园公众号",
+        publishedDate: getBeijingDateString(rawDate),
+        content: htmlToPlainText(rawContent),
+      };
+    });
+  }
+
+  // 3) RSS 2.0 (<item>)
+  const channelHeader = trimmed.split(/<item[\s>]/i)[0];
+  const channelTitle =
+    extractXmlTag(channelHeader, ["title"]) || fallbackSourceName || "校园公众号";
+  const items = [...trimmed.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)];
+  return items.map((match) => {
+    const block = match[1];
+    const sourceName =
+      extractXmlTag(block, ["dc:creator", "author", "source"]) || channelTitle;
+    const rawContent =
+      extractXmlTag(block, ["content:encoded", "description"]) || "";
+    const rawDate = extractXmlTag(block, ["pubDate", "dc:date", "published"]);
+    return {
+      title: htmlToPlainText(extractXmlTag(block, ["title"])),
+      url: extractXmlTag(block, ["link", "guid"]),
+      sourceName: htmlToPlainText(sourceName) || fallbackSourceName || "校园公众号",
+      publishedDate: getBeijingDateString(rawDate),
+      content: htmlToPlainText(rawContent),
+    };
+  });
+}
+
+function loadFeedConfigs() {
+  const feeds = [];
+
+  // Optional env override/addition: BRIEFING_FEED_URLS (newline or comma separated; supports "名称|https://...")
+  const envFeeds = process.env.BRIEFING_FEED_URLS || "";
+  if (envFeeds.trim()) {
+    for (const line of envFeeds.split(/[\n,]/)) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      const pipeIdx = trimmed.indexOf("|");
+      if (pipeIdx > 0) {
+        feeds.push({
+          name: trimmed.slice(0, pipeIdx).trim(),
+          url: trimmed.slice(pipeIdx + 1).trim(),
+        });
+      } else {
+        feeds.push({ name: "校园公众号订阅源", url: trimmed });
+      }
+    }
+  }
+
+  if (fs.existsSync(SOURCES_PATH)) {
+    const config = JSON.parse(fs.readFileSync(SOURCES_PATH, "utf8"));
+    for (const entry of config.feeds || []) {
+      if (entry.enabled && entry.url && !feeds.some((f) => f.url === entry.url)) {
+        feeds.push({ name: entry.name || "校园公众号", url: entry.url.trim() });
+      }
+    }
+  }
+
+  return feeds;
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 20000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchArticlePageBestEffort(url) {
+  if (!/^https?:\/\//i.test(url)) return null;
+  try {
+    const res = await fetchWithTimeout(
+      url,
+      {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.49",
+          "Accept-Language": "zh-CN,zh;q=0.9",
+        },
+      },
+      15000
+    );
+    if (!res.ok) return null;
+    const html = await res.text();
+    if (/环境异常|完成验证|wappoc_appmsgcaptcha/i.test(html)) {
+      console.warn(`[warn] Skipping gated/verification page: ${url}`);
+      return null;
+    }
+
+    const titleMatch =
+      html.match(/id=["']activity-name["'][^>]*>([\s\S]*?)<\/h\d>/i) ||
+      html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']+)["']/i) ||
+      html.match(/<title>([\s\S]*?)<\/title>/i);
+    const authorMatch =
+      html.match(/id=["']js_name["'][^>]*>([\s\S]*?)<\/a>/i) ||
+      html.match(/var\s+nickname\s*=\s*htmlDecode\(["']([^"']+)["']\)/i);
+    const contentMatch = html.match(
+      /<div[^>]*id=["']js_content["'][^>]*>([\s\S]*?)<\/div>\s*(?:<script|<div[^>]*id=["']js_tags|<div[^>]*class=["']ct_mpda)/i
+    );
+    const dateMatch = html.match(/var\s+ct\s*=\s*["']?(\d{10})["']?/);
+
+    return {
+      title: htmlToPlainText(titleMatch?.[1] || ""),
+      sourceName: htmlToPlainText(authorMatch?.[1] || ""),
+      publishedDate: dateMatch?.[1]
+        ? getBeijingDateString(Number(dateMatch[1]) * 1000)
+        : "",
+      content: htmlToPlainText(contentMatch?.[1] || html),
+    };
+  } catch (err) {
+    console.warn(`[warn] Failed fetching article ${url}: ${err.message}`);
+    return null;
+  }
+}
+
+async function collectArticles(args) {
+  const rawArticles = [];
+  const authHeader = process.env.BRIEFING_FEED_AUTH_HEADER || "";
+
+  // 1) Local fixture/feed files (for testing or offline runs)
+  for (const feedFile of args.feedFiles) {
+    const resolved = path.resolve(REPO_ROOT, feedFile);
+    const text = fs.readFileSync(resolved, "utf8");
+    rawArticles.push(...parseFeedText(text, path.basename(feedFile)));
+  }
+
+  // 2) Configured remote RSS / Atom / JSON feeds
+  const feeds = loadFeedConfigs();
+  for (const feed of feeds) {
+    try {
+      const headers = {
+        Accept:
+          "application/atom+xml, application/rss+xml, application/json, application/xml, text/xml;q=0.9, */*;q=0.8",
+        "User-Agent": "suat-handbook-daily-briefing/1.0",
+      };
+      if (authHeader) {
+        const colonIdx = authHeader.indexOf(":");
+        if (colonIdx > 0) {
+          headers[authHeader.slice(0, colonIdx).trim()] = authHeader
+            .slice(colonIdx + 1)
+            .trim();
+        } else {
+          headers.Authorization = authHeader;
+        }
+      }
+
+      console.log(`[info] Fetching feed: ${feed.name} (${feed.url})`);
+      const res = await fetchWithTimeout(feed.url, { headers });
+      if (!res.ok) {
+        console.warn(`[warn] Feed ${feed.name} returned HTTP ${res.status}`);
+        continue;
+      }
+      const text = await res.text();
+      rawArticles.push(...parseFeedText(text, feed.name));
+    } catch (err) {
+      console.warn(`[warn] Failed to fetch feed ${feed.name}: ${err.message}`);
+    }
+  }
+
+  // 3) Optional direct article URLs (manual/backfill)
+  for (const url of args.urls) {
+    const fetched = await fetchArticlePageBestEffort(url);
+    if (fetched && fetched.title) {
+      rawArticles.push({
+        title: fetched.title,
+        url,
+        sourceName: fetched.sourceName || "校园公众号",
+        publishedDate: fetched.publishedDate || args.date,
+        content: fetched.content,
+      });
+    }
+  }
+
+  // Filter strictly to target Beijing date & deduplicate by URL/title
+  const seen = new Set();
+  const filtered = [];
+  for (const item of rawArticles) {
+    if (!item.title || !item.url) continue;
+    if (item.publishedDate !== args.date) continue;
+
+    const dedupKey = `${item.url.split("#")[0]}::${item.title}`;
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+
+    // If RSS only included a short snippet, try one polite page fetch
+    if (item.content.length < 120 && /^https?:\/\//i.test(item.url) && args.feedFiles.length === 0) {
+      const enriched = await fetchArticlePageBestEffort(item.url);
+      if (enriched?.content && enriched.content.length > item.content.length) {
+        item.content = enriched.content;
+      }
+    }
+
+    filtered.push(item);
+  }
+
+  return filtered;
+}
+
+function scanEvergreenDocs() {
+  const docs = new Map();
+
+  function walk(dir, relParts) {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith(".") || entry.name === "images") continue;
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name === "致谢") continue;
+        walk(fullPath, [...relParts, entry.name]);
+      } else if (entry.isFile() && /\.(md|mdx)$/i.test(entry.name)) {
+        if (entry.name.toLowerCase() === "index.md") continue;
+        const base = entry.name.replace(/\.(md|mdx)$/i, "");
+        const route = `/docs/${[...relParts, base].join("/")}`;
+        const raw = fs.readFileSync(fullPath, "utf8");
+        const h1 = raw.match(/^#\s+(.+)$/m)?.[1]?.trim();
+        docs.set(route, h1 || base);
+      }
+    }
+  }
+
+  walk(DOCS_DIR, []);
+  return docs;
+}
+
+function extractJsonObject(text) {
+  const trimmed = text.trim();
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fenced?.[1]) return JSON.parse(fenced[1].trim());
+    const start = trimmed.indexOf("{");
+    const end = trimmed.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      return JSON.parse(trimmed.slice(start, end + 1));
+    }
+    throw new Error("LLM response did not contain valid JSON.");
+  }
+}
+
+async function summarizeWithLLM(date, articles, docsMap) {
+  const apiKey = process.env.BRIEFING_LLM_API_KEY || "";
+  if (!apiKey) {
+    throw new Error(
+      "Missing BRIEFING_LLM_API_KEY environment variable. Set it or run with --no-llm for offline testing."
+    );
+  }
+
+  const baseUrl = (
+    process.env.BRIEFING_LLM_BASE_URL || "https://api.deepseek.com/v1"
+  ).replace(/\/+$/, "");
+  const model = process.env.BRIEFING_LLM_MODEL || "deepseek-chat";
+
+  const docsList = [...docsMap.entries()]
+    .map(([route, title]) => `- ${route}（${title}）`)
+    .join("\n");
+
+  const systemPrompt = `你是「深理工简报」的校园编辑助手，负责将深圳理工大学相关微信公众号当天发布的推文，提炼为面向在校生的每日结构化简报。
+
+严格规则：
+1. 过滤低价值内容：纯会议通稿、领导视察、党建/形象宣传且无具体学生可参与事项的文章，不要收录。如果当天所有文章都没有学生实用价值，返回 {"skip_day": true, "items": []}。
+2. 严禁编造：原文未提及的面向人群、时间、截止日期、地点或报名方式，一律填写 "原文未注明"。
+3. source_url 必须原样使用输入文章的 url，不得改写或编造。
+4. section 只能从 "notice"（重要通知）、"event"（活动与讲座）、"deadline"（近期截止提醒）中选一个。
+5. tag 只能从 ["重要通知", "校园活动", "讲座科研", "截止提醒", "规则变动"] 中选一个主标签；extra_tags 可选填同列表内的补充标签。
+6. 若推文内容涉及校园设施、办事流程、选课、接驳车、快递、电费、社团等变动，可能影响现有常青手册页面，从下面给定的路由列表中选出最匹配的 affects_doc_path（必须是列表中的精确路径，否则填 null），并简述 affects_doc_note：
+${docsList}
+
+输出严格 JSON 对象，格式如下：
+{
+  "skip_day": false,
+  "headline_keywords": "用 2-3 个短词概括今日重点，例如：快递柜维护、学术讲座与社团招新",
+  "summary": "一句话概述今日共收录几条、主要包含什么",
+  "items": [
+    {
+      "section": "notice",
+      "tag": "重要通知",
+      "extra_tags": [],
+      "title": "一句话标题（简洁明确）",
+      "quick_label": "今日速览表里的简短事项描述（20字以内）",
+      "core_content": "1-2 句话提炼核心事实（面向谁、做什么、有什么变化），不抄宣传套话",
+      "audience": "适用人群或原文未注明",
+      "time_or_deadline": "具体时间或截止日期，或原文未注明",
+      "location_or_method": "具体地点或报名方式，或原文未注明",
+      "source_name": "来源公众号名称",
+      "published_date": "${date}",
+      "source_url": "原样保留输入 URL",
+      "affects_doc_path": null,
+      "affects_doc_note": null
+    }
+  ]
+}`;
+
+  const userPayload = articles.map((a, idx) => ({
+    index: idx + 1,
+    source_name: a.sourceName,
+    published_date: a.publishedDate,
+    title: a.title,
+    url: a.url,
+    content: a.content,
+  }));
+
+  const res = await fetchWithTimeout(
+    `${baseUrl}/chat/completions`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.2,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: systemPrompt },
+          {
+            role: "user",
+            content: `目标日期：${date}\n请处理以下 ${articles.length} 篇公众号推文：\n\n${JSON.stringify(userPayload, null, 2)}`,
+          },
+        ],
+      }),
+    },
+    60000
+  );
+
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => "");
+    throw new Error(`LLM API HTTP ${res.status}: ${errBody.slice(0, 400)}`);
+  }
+
+  const data = await res.json();
+  const content = data.choices?.[0]?.message?.content;
+  if (!content) throw new Error("LLM returned empty content.");
+
+  return extractJsonObject(content);
+}
+
+function buildFallbackSummary(date, articles) {
+  return {
+    skip_day: articles.length === 0,
+    headline_keywords: articles
+      .slice(0, 2)
+      .map((a) => a.title.slice(0, 14))
+      .join("、"),
+    summary: `今日共收录 ${articles.length} 条校园公众号资讯。`,
+    items: articles.map((a) => ({
+      section: "notice",
+      tag: "重要通知",
+      extra_tags: [],
+      title: a.title,
+      quick_label: a.title.slice(0, 24),
+      core_content: a.content.split("\n")[0]?.slice(0, 120) || a.title,
+      audience: "原文未注明",
+      time_or_deadline: "原文未注明",
+      location_or_method: "原文未注明",
+      source_name: a.sourceName,
+      published_date: a.publishedDate || date,
+      source_url: a.url,
+      affects_doc_path: null,
+      affects_doc_note: null,
+    })),
+  };
+}
+
+function escapeTableCell(str) {
+  return String(str || "原文未注明")
+    .replace(/\|/g, "\\|")
+    .replace(/\r?\n/g, " ")
+    .trim();
+}
+
+function escapeYamlString(str) {
+  return String(str || "")
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\r?\n/g, " ")
+    .trim();
+}
+
+function renderDailyBriefingMarkdown(date, digest, validUrls, docsMap) {
+  const sanitizedItems = (digest.items || [])
+    .filter((item) => item && item.title && validUrls.has(item.source_url))
+    .map((item) => {
+      const section = SECTION_META[item.section] ? item.section : "notice";
+      const mainTag = ALLOWED_TAGS.has(item.tag) ? item.tag : "重要通知";
+      const extraTags = Array.isArray(item.extra_tags)
+        ? item.extra_tags.filter((t) => ALLOWED_TAGS.has(t))
+        : [];
+      const docPath =
+        item.affects_doc_path && docsMap.has(item.affects_doc_path)
+          ? item.affects_doc_path
+          : null;
+      return {
+        section,
+        tags: [...new Set([mainTag, ...extraTags, ...(docPath ? ["规则变动"] : [])])],
+        title: String(item.title).trim(),
+        quickLabel: String(item.quick_label || item.title).trim(),
+        coreContent: String(item.core_content || item.title).trim(),
+        audience: String(item.audience || "原文未注明").trim(),
+        timeOrDeadline: String(item.time_or_deadline || "原文未注明").trim(),
+        locationOrMethod: String(item.location_or_method || "原文未注明").trim(),
+        sourceName: String(item.source_name || "校园公众号").trim(),
+        publishedDate: String(item.published_date || date).trim(),
+        sourceUrl: String(item.source_url).trim(),
+        affectsDocPath: docPath,
+        affectsDocNote: docPath
+          ? String(item.affects_doc_note || "建议核对对应常青手册页面是否需要更新").trim()
+          : null,
+      };
+    });
+
+  if (sanitizedItems.length === 0) return { markdown: "", items: [], affectedDocs: [] };
+
+  const allTags = [...new Set(sanitizedItems.flatMap((i) => i.tags))];
+  const headlineKeywords = String(
+    digest.headline_keywords || sanitizedItems[0].quickLabel
+  ).trim();
+  const title = `${date} 深理工简报｜${headlineKeywords}`;
+  const description = String(
+    digest.summary || `今日共收录 ${sanitizedItems.length} 条校园公众号资讯。`
+  ).trim();
+
+  const lines = [
+    "---",
+    `slug: "${date}"`,
+    `title: "${escapeYamlString(title)}"`,
+    `date: ${date}T21:30:00+08:00`,
+    `tags: [${allTags.join(", ")}]`,
+    `description: "${escapeYamlString(description)}"`,
+    "---",
+    "",
+    "### 今日速览",
+    "",
+    "| 类型 | 事项 | 关键时间 / 截止 | 来源 |",
+    "|---|---|---|---|",
+  ];
+
+  for (const item of sanitizedItems) {
+    lines.push(
+      `| ${SECTION_META[item.section].badge} | ${escapeTableCell(item.quickLabel)} | ${escapeTableCell(item.timeOrDeadline)} | ${escapeTableCell(item.sourceName)} |`
+    );
+  }
+
+  lines.push("", "<!-- truncate -->", "");
+
+  let counter = 1;
+  for (const sectionKey of ["notice", "event", "deadline"]) {
+    const group = sanitizedItems.filter((i) => i.section === sectionKey);
+    if (group.length === 0) continue;
+    lines.push(SECTION_META[sectionKey].heading, "");
+    for (const item of group) {
+      lines.push(
+        `### ${counter}. ${item.title}`,
+        "",
+        `- **核心内容**：${item.coreContent}`,
+        `- **面向人群**：${item.audience}`,
+        `- **时间 / 截止**：${item.timeOrDeadline}`,
+        `- **地点 / 方式**：${item.locationOrMethod}`,
+        `- **信息来源**：${item.sourceName} · ${item.publishedDate} · [查看原文](${item.sourceUrl})`,
+        ""
+      );
+      counter += 1;
+    }
+  }
+
+  const affectedDocs = [];
+  const seenDocs = new Set();
+  for (const item of sanitizedItems) {
+    if (item.affectsDocPath && !seenDocs.has(item.affectsDocPath)) {
+      seenDocs.add(item.affectsDocPath);
+      affectedDocs.push({
+        route: item.affectsDocPath,
+        docTitle: docsMap.get(item.affectsDocPath),
+        note: item.affectsDocNote,
+        itemTitle: item.title,
+      });
+    }
+  }
+
+  if (affectedDocs.length > 0) {
+    lines.push("## 🔄 手册同步提醒", "");
+    for (const ref of affectedDocs) {
+      lines.push(
+        `- **${ref.itemTitle}**：${ref.note}（相关页面：[${ref.docTitle}](${ref.route})）`
+      );
+    }
+    lines.push("");
+  }
+
+  lines.push(
+    "---",
+    "",
+    "*本日报由自动化流水线根据公开公众号推文提炼生成，仅作信息速览与索引，具体安排与报名入口请以原公众号推文为准。*",
+    ""
+  );
+
+  return {
+    markdown: lines.join("\n"),
+    items: sanitizedItems,
+    affectedDocs,
+  };
+}
+
+function writeMeta(metaPath, meta) {
+  if (!metaPath) return;
+  fs.mkdirSync(path.dirname(path.resolve(REPO_ROOT, metaPath)), {
+    recursive: true,
+  });
+  fs.writeFileSync(
+    path.resolve(REPO_ROOT, metaPath),
+    JSON.stringify(meta, null, 2),
+    "utf8"
+  );
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const targetFile = path.join(BRIEFINGS_DIR, `${args.date}.md`);
+
+  if (fs.existsSync(targetFile) && !args.force && !args.dryRun) {
+    console.log(
+      `[info] ${path.relative(REPO_ROOT, targetFile)} already exists. Pass --force to regenerate.`
+    );
+    writeMeta(args.outputMeta, {
+      date: args.date,
+      generated: false,
+      reason: "already_exists",
+      filePath: path.relative(REPO_ROOT, targetFile),
+      itemCount: 0,
+      affectedDocs: [],
+    });
+    return;
+  }
+
+  const articles = await collectArticles(args);
+  console.log(`[info] Collected ${articles.length} article(s) for ${args.date}.`);
+
+  if (articles.length === 0) {
+    console.log(`[info] No articles published on ${args.date}. Skipping.`);
+    writeMeta(args.outputMeta, {
+      date: args.date,
+      generated: false,
+      reason: "no_articles",
+      filePath: "",
+      itemCount: 0,
+      affectedDocs: [],
+    });
+    return;
+  }
+
+  const docsMap = scanEvergreenDocs();
+  const validUrls = new Set(articles.map((a) => a.url));
+
+  const digest = args.noLlm
+    ? buildFallbackSummary(args.date, articles)
+    : await summarizeWithLLM(args.date, articles, docsMap);
+
+  if (digest.skip_day) {
+    console.log(`[info] LLM marked ${args.date} as skip_day (no student-relevant items).`);
+    writeMeta(args.outputMeta, {
+      date: args.date,
+      generated: false,
+      reason: "filtered_out",
+      filePath: "",
+      itemCount: 0,
+      affectedDocs: [],
+    });
+    return;
+  }
+
+  const { markdown, items, affectedDocs } = renderDailyBriefingMarkdown(
+    args.date,
+    digest,
+    validUrls,
+    docsMap
+  );
+
+  if (!markdown) {
+    console.log(`[info] No valid items remained after validation for ${args.date}.`);
+    writeMeta(args.outputMeta, {
+      date: args.date,
+      generated: false,
+      reason: "empty_after_validation",
+      filePath: "",
+      itemCount: 0,
+      affectedDocs: [],
+    });
+    return;
+  }
+
+  if (args.dryRun) {
+    console.log("\n===== DRY RUN OUTPUT =====\n");
+    console.log(markdown);
+  } else {
+    fs.mkdirSync(BRIEFINGS_DIR, { recursive: true });
+    fs.writeFileSync(targetFile, markdown, "utf8");
+    console.log(
+      `[success] Generated ${path.relative(REPO_ROOT, targetFile)} with ${items.length} item(s).`
+    );
+  }
+
+  writeMeta(args.outputMeta, {
+    date: args.date,
+    generated: true,
+    reason: "ok",
+    filePath: path.relative(REPO_ROOT, targetFile),
+    itemCount: items.length,
+    affectedDocs,
+  });
+}
+
+main().catch((err) => {
+  console.error(`[error] ${err.stack || err.message}`);
+  process.exit(1);
+});
