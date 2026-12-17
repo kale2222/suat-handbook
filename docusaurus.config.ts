@@ -5,7 +5,7 @@ import type * as Preset from "@docusaurus/preset-classic";
 const config: Config = {
   title: "SUAT 手册",
   tagline:
-    "欢迎使用SUAT手册!  这是一份关于深理工校内生活，学习方面的百科全书，持续更新，欢迎收藏。",
+    "欢迎使用 SUAT 手册！深圳理工大学（深理工）校内生活、办事与学习百科全书，持续更新，欢迎收藏。",
   favicon: "img/logo.png",
 
   clientModules: ["./src/analytics/client.ts"],
@@ -74,6 +74,12 @@ const config: Config = {
           showLastUpdateAuthor: false,
         },
         blog: false,
+        sitemap: {
+          lastmod: "date",
+          changefreq: "weekly",
+          priority: 0.5,
+          ignorePatterns: ["/search", "/search/**"],
+        },
         theme: {
           customCss: "./src/css/custom.css",
         },
@@ -83,6 +89,17 @@ const config: Config = {
 
   themeConfig: {
     image: "img/docusaurus-social-card.jpg",
+    metadata: [
+      {
+        name: "google-site-verification",
+        content: "nW4VAVi-k2hwQaqZ7X-z6C_anADIgwK_HDugcZf4F9c",
+      },
+      {
+        name: "keywords",
+        content:
+          "深圳理工大学, 深理工, SUAT, SUAT 手册, 深理工手册, 深圳理工大学新生指南, 校园生活, 办事指南, 学业指南",
+      },
+    ],
     colorMode: {
       respectPrefersColorScheme: true,
     },

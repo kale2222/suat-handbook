@@ -62,7 +62,7 @@ function HomepageHeader() {
 export default function Home(): ReactNode {
   const { siteConfig } = useDocusaurusContext();
   return (
-    <Layout title={siteConfig.title} description={siteConfig.tagline}>
+    <Layout title="深圳理工大学学生百科" description={siteConfig.tagline}>
       <HomepageHeader />
       <main>
         <section className="container" style={{ padding: "3rem 0" }}>
