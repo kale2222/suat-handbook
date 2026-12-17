@@ -1,0 +1,29 @@
+重要通知:
+  label: 重要通知
+  permalink: /notice
+  description: 教务、总务、书院等直接影响学习与生活的官方通知
+
+校园活动:
+  label: 校园活动
+  permalink: /events
+  description: 文体活动、社团招新、书院活动与线下报名信息
+
+讲座科研:
+  label: 讲座科研
+  permalink: /lectures
+  description: 学术报告、科研宣讲、竞赛与实习机会
+
+截止提醒:
+  label: 截止提醒
+  permalink: /deadlines
+  description: 近 3 天内即将截止的报名、选课、申请或提交事项
+
+规则变动:
+  label: 规则变动
+  permalink: /policy-updates
+  description: 可能影响常青手册内容的校园设施、时间表或流程变更
+
+格式示例:
+  label: 格式示例
+  permalink: /sample
+  description: 本地重构原型阶段的示例日报，正式上线前请替换为真实推文

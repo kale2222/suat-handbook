@@ -74,7 +74,8 @@ html[data-theme='dark'] ::selection {
 }
 
 /* —— 正文内容框：纯白 + 发丝线边框（GitHub 风，不靠阴影/灰底） —— */
-.theme-doc-markdown {
+.theme-doc-markdown,
+.blog-wrapper article {
   background: var(--ifm-background-surface-color);
   border: 1px solid var(--suat-hairline);
   border-radius: var(--ifm-card-border-radius);
@@ -83,7 +84,8 @@ html[data-theme='dark'] ::selection {
 }
 
 @media (max-width: 996px) {
-  .theme-doc-markdown {
+  .theme-doc-markdown,
+  .blog-wrapper article {
     padding: 1.5rem 1.25rem; /* 移动端收紧内边距 */
     border-radius: 10px;
   }

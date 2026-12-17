@@ -18,8 +18,125 @@
 
 .buttons {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
   align-items: center;
   justify-content: center;
+}
+
+.heroSecondaryBtn {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.72);
+}
+
+.heroSecondaryBtn:hover {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.14);
+  border-color: #ffffff;
+}
+
+.section {
+  padding: 2.5rem 0 0.75rem;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.sectionTitle {
+  font-size: 1.3rem;
+  margin-bottom: 0.25rem;
+}
+
+.sectionSubtitle {
+  margin: 0;
+  color: var(--ifm-color-emphasis-700);
+  font-size: 0.92rem;
+}
+
+.sectionMore {
+  color: var(--ifm-color-primary);
+  font-weight: 600;
+  font-size: 0.92rem;
+  white-space: nowrap;
+}
+
+/* —— 最新简报列表（纯白卡片 + 发丝线） —— */
+.briefingList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.briefingCard {
+  display: block;
+  padding: 1.15rem 1.35rem;
+  background: var(--ifm-card-background-color);
+  border: 1px solid var(--suat-hairline);
+  border-radius: var(--ifm-card-border-radius);
+  text-decoration: none;
+  color: var(--ifm-font-color-base);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.briefingCard:hover {
+  text-decoration: none;
+  color: var(--ifm-font-color-base);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05);
+  border-color: var(--ifm-color-emphasis-300);
+}
+
+.briefingMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+
+.briefingDate {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ifm-color-primary);
+  background: var(--suat-active-bg);
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+}
+
+.briefingTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.briefingTag {
+  font-size: 0.78rem;
+  color: var(--ifm-color-emphasis-700);
+  background: var(--suat-callout-bg);
+  border: 1px solid var(--suat-hairline);
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+}
+
+.briefingTitle {
+  font-size: 1.05rem;
+  margin-bottom: 0.35rem;
+}
+
+.briefingDesc {
+  margin: 0;
+  color: var(--ifm-color-emphasis-700);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.cardCol {
+  margin-bottom: 1rem;
 }
 
 /* —— 分类卡：Notion feature-card（白底 + 发丝线 + 分类贴纸色） —— */
@@ -71,4 +188,11 @@
   color: var(--ifm-color-primary);
   font-weight: 600;
   font-size: 0.9rem;
+}
+
+@media screen and (max-width: 768px) {
+  .sectionHeader {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }

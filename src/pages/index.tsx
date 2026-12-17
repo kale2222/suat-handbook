@@ -2,9 +2,11 @@ import type { ReactNode, CSSProperties } from "react";
 import clsx from "clsx";
 import Link from "@docusaurus/Link";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
+import { usePluginData } from "@docusaurus/useGlobalData";
 import Layout from "@theme/Layout";
 import Heading from "@theme/Heading";
 import VisitorCounters from "../components/VisitorCounters";
+import type { RecentBriefingsData } from "../plugins/recent-briefings";
 
 import styles from "./index.module.css";
 
@@ -51,11 +53,77 @@ function HomepageHeader() {
             className="button button--secondary button--lg"
             to="/docs/深理工手册"
           >
-            开始探索 →
+            浏览常青手册 →
+          </Link>
+          <Link
+            className={clsx(
+              "button button--outline button--lg",
+              styles.heroSecondaryBtn
+            )}
+            to="/briefing"
+          >
+            查看深理工简报
           </Link>
         </div>
       </div>
     </header>
+  );
+}
+
+function RecentBriefingsSection() {
+  const pluginData = usePluginData("suat-recent-briefings") as
+    | RecentBriefingsData
+    | undefined;
+  const items = pluginData?.items ?? [];
+
+  if (items.length === 0) return null;
+
+  return (
+    <section className={clsx("container", styles.section)}>
+      <div className={styles.sectionHeader}>
+        <div>
+          <Heading as="h2" className={styles.sectionTitle}>
+            📰 深理工简报（每日动态）
+          </Heading>
+          <p className={styles.sectionSubtitle}>
+            提炼校园公众号每日通知、活动预告与截止提醒，30 秒速览重点
+          </p>
+        </div>
+        <Link className={styles.sectionMore} to="/briefing">
+          全部日报 →
+        </Link>
+      </div>
+      <div className={styles.briefingList}>
+        {items.map((item) => (
+          <Link
+            key={item.permalink}
+            to={item.permalink}
+            className={styles.briefingCard}
+          >
+            <div className={styles.briefingMeta}>
+              {item.date && (
+                <time className={styles.briefingDate} dateTime={item.date}>
+                  {item.date}
+                </time>
+              )}
+              <div className={styles.briefingTags}>
+                {item.tags.slice(0, 4).map((tag) => (
+                  <span key={tag} className={styles.briefingTag}>
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <Heading as="h3" className={styles.briefingTitle}>
+              {item.title}
+            </Heading>
+            {item.description && (
+              <p className={styles.briefingDesc}>{item.description}</p>
+            )}
+          </Link>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -65,10 +133,24 @@ export default function Home(): ReactNode {
     <Layout title="深圳理工大学学生百科" description={siteConfig.tagline}>
       <HomepageHeader />
       <main>
-        <section className="container" style={{ padding: "3rem 0" }}>
+        <RecentBriefingsSection />
+        <section className={clsx("container", styles.section)}>
+          <div className={styles.sectionHeader}>
+            <div>
+              <Heading as="h2" className={styles.sectionTitle}>
+                📖 常青手册（固定指引）
+              </Heading>
+              <p className={styles.sectionSubtitle}>
+                长期有效的校园办事流程、生活经验与学业规划指南
+              </p>
+            </div>
+            <Link className={styles.sectionMore} to="/docs/深理工手册">
+              手册目录 →
+            </Link>
+          </div>
           <div className="row">
             {categories.map(({ title, description, to, color }) => (
-              <div key={title} className="col col--3">
+              <div key={title} className={clsx("col col--3", styles.cardCol)}>
                 <Link
                   to={to}
                   className={styles.categoryCard}

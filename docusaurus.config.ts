@@ -1,6 +1,7 @@
 import { themes as prismThemes } from "prism-react-renderer";
 import type { Config } from "@docusaurus/types";
 import type * as Preset from "@docusaurus/preset-classic";
+import recentBriefingsPlugin from "./src/plugins/recent-briefings";
 
 const config: Config = {
   title: "SUAT 手册",
@@ -37,6 +38,7 @@ const config: Config = {
   },
 
   plugins: [
+    recentBriefingsPlugin,
     [
       "@docusaurus/plugin-ideal-image",
       {
@@ -56,7 +58,9 @@ const config: Config = {
         hashed: true,
         language: ["en", "zh"],
         indexDocs: true,
-        indexBlog: false,
+        indexBlog: true,
+        blogRouteBasePath: "briefing",
+        blogDir: "briefings",
         indexPages: false,
         searchResultLimits: 8,
       },
@@ -73,7 +77,26 @@ const config: Config = {
           showLastUpdateTime: true,
           showLastUpdateAuthor: false,
         },
-        blog: false,
+        blog: {
+          path: "briefings",
+          routeBasePath: "briefing",
+          blogTitle: "深理工简报",
+          blogDescription:
+            "每日汇总深圳理工大学校园通知、活动预告、讲座资讯与规则变动",
+          blogSidebarTitle: "近期日报",
+          blogSidebarCount: 15,
+          postsPerPage: 10,
+          showReadingTime: false,
+          tags: "tags.yml",
+          onInlineTags: "warn",
+          onUntruncatedBlogPosts: "warn",
+          feedOptions: {
+            type: ["rss", "atom"],
+            title: "深理工简报",
+            description: "深圳理工大学校园每日简报",
+            xslt: true,
+          },
+        },
         sitemap: {
           lastmod: "date",
           changefreq: "weekly",
@@ -114,7 +137,12 @@ const config: Config = {
           type: "docSidebar",
           sidebarId: "tutorialSidebar",
           position: "left",
-          label: "文档",
+          label: "常青手册",
+        },
+        {
+          to: "/briefing",
+          label: "深理工简报",
+          position: "left",
         },
         {
           href: "https://github.com/kale2222/suat-handbook",
