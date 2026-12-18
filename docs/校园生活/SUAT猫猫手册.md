@@ -1,4 +1,5 @@
 ---
+description: 深圳理工大学（SUAT）校园猫咪图鉴与猫猫手册入口，查看校内常见流浪猫信息与互动提醒。
 contributors: [SUAT 猫猫手册共创]
 ---
 

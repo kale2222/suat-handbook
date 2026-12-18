@@ -27,6 +27,25 @@ const config: Config = {
   url: "https://suat-handbook.netlify.app/",
   baseUrl: "/",
 
+  headTags: [
+    {
+      tagName: "script",
+      attributes: {
+        type: "application/ld+json",
+      },
+      innerHTML: JSON.stringify({
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        name: "SUAT 手册",
+        alternateName: ["深理工手册", "深圳理工大学学生百科", "SUAT Handbook"],
+        url: "https://suat-handbook.netlify.app/",
+        inLanguage: "zh-Hans",
+        description:
+          "深圳理工大学（深理工，SUAT）学生共建的校内生活、办事与学习百科全书。",
+      }),
+    },
+  ],
+
   organizationName: "kale2222",
   projectName: "suat-handbook",
 
@@ -113,6 +132,10 @@ const config: Config = {
   themeConfig: {
     image: "img/docusaurus-social-card.jpg",
     metadata: [
+      {
+        property: "og:site_name",
+        content: "SUAT 手册",
+      },
       {
         name: "google-site-verification",
         content: "nW4VAVi-k2hwQaqZ7X-z6C_anADIgwK_HDugcZf4F9c",

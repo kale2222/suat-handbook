@@ -1,4 +1,5 @@
 ---
+description: 深圳理工大学（SUAT）主校区校园网接入指南与全球高校通用 Wi-Fi（eduroam）配置连接步骤。
 contributors: [尹家欢]
 ---
 

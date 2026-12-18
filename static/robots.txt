@@ -2,4 +2,25 @@ User-agent: *
 Allow: /
 Disallow: /search
 
+# 显式允许主流 AI 搜索索引爬虫，提升 AI 概览与问答引用率
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /search
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /search
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /search
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /search
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /search
+
 Sitemap: https://suat-handbook.netlify.app/sitemap.xml
