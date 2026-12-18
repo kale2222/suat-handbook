@@ -531,7 +531,9 @@ async function fetchArticlePageBestEffort(url) {
     const authorMatch =
       html.match(/id=["']js_name["'][^>]*>([\s\S]*?)<\/a>/i) ||
       html.match(/var\s+nickname\s*=\s*htmlDecode\(["']([^"']+)["']\)/i);
-    const dateMatch = html.match(/var\s+ct\s*=\s*["']?(\d{10})["']?/);
+    const dateMatch =
+      html.match(/(?:var\s+)?ct\s*=\s*["']?(\d{10})["']?/) ||
+      html.match(/create_time\s*[:=]\s*["']?(\d{10})["']?/i);
 
     return {
       title: htmlToPlainText(titleMatch?.[1] || ""),
