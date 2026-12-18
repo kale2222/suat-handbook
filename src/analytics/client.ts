@@ -1,6 +1,6 @@
 import type { ClientModule } from "@docusaurus/types";
 import { capturePageview, synchronizePreferences } from "./index";
-import { reloadBusuanzi } from "../busuanzi";
+import { recordPageView } from "./views";
 
 let listening = false;
 
@@ -11,7 +11,7 @@ const clientModule: ClientModule = {
       listening = true;
     }
     if (location.pathname === previousLocation?.pathname) return;
-    reloadBusuanzi();
+    void recordPageView(location.pathname);
     // The new page is mounted; read its heading rather than a potentially stale head title.
     const title = document.querySelector("h1")?.textContent || document.title;
     void capturePageview(location.pathname, title);

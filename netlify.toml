@@ -4,3 +4,7 @@ publish = "build"
 
 [build.environment]
 GIT_DEPTH = "0"
+
+[functions]
+directory = "netlify/functions"
+node_bundler = "esbuild"

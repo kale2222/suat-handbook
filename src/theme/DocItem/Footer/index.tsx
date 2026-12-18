@@ -5,6 +5,7 @@ import { useDoc } from "@docusaurus/plugin-content-docs/client";
 import TagsListInline from "@theme/TagsListInline";
 import EditMetaRow from "@theme/EditMetaRow";
 import ArticleFeedback from "../../../components/ArticleFeedback";
+import PageViews from "../../../components/PageViews";
 
 export default function DocItemFooter(): ReactNode {
   const { metadata } = useDoc();
@@ -50,6 +51,7 @@ export default function DocItemFooter(): ReactNode {
           lastUpdatedBy={lastUpdatedBy}
         />
       )}
+      <PageViews path={metadata.permalink} />
       {canDisplayContributors && (
         <div className="row">
           <div
