@@ -1,5 +1,5 @@
 {
-  "$comment": "免费开源方案：通过微信读书 Web 接口（参考 rachelos/we-mp-rss weread_mp 实现）直接拉取固定深理工公众号更新，无需付费 API、无需本地 Docker。支持直接填 bookId（MP_WXS_<base64解码后的__biz数字>）或填该公众号任意一篇推文的 sampleUrl（含 __biz= 参数，脚本会自动解析出 bookId）。",
+  "$comment": "免费开源方案：通过微信读书 Web 接口（参考 rachelos/we-mp-rss weread_mp 实现）直接拉取固定深理工公众号更新，无需付费 API、无需本地 Docker。已实测打通全部 9 个深理工官方/书院/心理/图书馆/学工公众号。",
   "timezone": "Asia/Shanghai",
   "wereadAccounts": [
     {
@@ -29,27 +29,23 @@
     },
     {
       "name": "深圳理工大学先行书院",
-      "bookId": "",
-      "sampleUrl": "",
-      "enabled": false
+      "bookId": "MP_WXS_3975165062",
+      "enabled": true
     },
     {
       "name": "深圳理工大学神舟书院",
-      "bookId": "",
-      "sampleUrl": "",
-      "enabled": false
+      "bookId": "MP_WXS_3638998758",
+      "enabled": true
     },
     {
       "name": "深圳理工大学奋斗者书院",
-      "bookId": "",
-      "sampleUrl": "",
-      "enabled": false
+      "bookId": "MP_WXS_3709390148",
+      "enabled": true
     },
     {
       "name": "SUAT拾光社",
-      "bookId": "",
-      "sampleUrl": "",
-      "enabled": false
+      "bookId": "MP_WXS_3975430380",
+      "enabled": true
     }
   ],
   "feeds": []
