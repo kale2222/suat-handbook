@@ -192,20 +192,20 @@ html[data-theme='dark'] .theme-admonition-info {
   font-weight: 600;
 }
 
-/* —— 深理工简报（日报 / 周报）专属视觉区分与排版 —— */
+/* —— 深理工简报（日报 / 周报）专属视觉区分与排版（统一品牌紫，通过结构与实心/描边区分） —— */
 :root {
-  --suat-weekly-accent: #0969da;
-  --suat-weekly-bg: #ddf4ff;
-  --suat-weekly-border: rgba(9, 105, 218, 0.25);
-  --suat-daily-bg: rgba(132, 34, 144, 0.08);
-  --suat-daily-border: rgba(132, 34, 144, 0.22);
+  --suat-weekly-accent: var(--ifm-color-primary);
+  --suat-weekly-bg: rgba(132, 34, 144, 0.14);
+  --suat-weekly-border: rgba(132, 34, 144, 0.34);
+  --suat-daily-bg: rgba(132, 34, 144, 0.06);
+  --suat-daily-border: rgba(132, 34, 144, 0.2);
 }
 html[data-theme='dark'] {
-  --suat-weekly-accent: #58a6ff;
-  --suat-weekly-bg: rgba(56, 139, 253, 0.16);
-  --suat-weekly-border: rgba(88, 166, 255, 0.32);
-  --suat-daily-bg: rgba(196, 111, 204, 0.16);
-  --suat-daily-border: rgba(196, 111, 204, 0.32);
+  --suat-weekly-accent: var(--ifm-color-primary);
+  --suat-weekly-bg: rgba(196, 111, 204, 0.24);
+  --suat-weekly-border: rgba(196, 111, 204, 0.42);
+  --suat-daily-bg: rgba(196, 111, 204, 0.12);
+  --suat-daily-border: rgba(196, 111, 204, 0.26);
 }
 
 /* 文章眉标徽章（列表页 + 详情页标题正上方） */
