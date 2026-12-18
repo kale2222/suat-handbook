@@ -182,25 +182,17 @@ function extractJsonObject(raw) {
 }
 
 async function summarizeWeeklyWithLLM(startDate, endDate, weekLabel, dailyBriefings) {
-  const explicitKey = process.env.BRIEFING_LLM_API_KEY || "";
-  const githubToken = process.env.GITHUB_TOKEN || "";
-  const apiKey = explicitKey || githubToken;
+  const apiKey = (process.env.BRIEFING_LLM_API_KEY || "").trim();
   if (!apiKey) {
     throw new Error(
-      "Missing BRIEFING_LLM_API_KEY (or GITHUB_TOKEN for GitHub Models). Set one or run with --no-llm."
+      "Missing BRIEFING_LLM_API_KEY (GitHub Models was retired on 2026-07-30). Configure an OpenAI-compatible API key such as Zhipu GLM-4-Flash (free), SiliconFlow, Gemini, or DeepSeek."
     );
   }
 
-  const useGithubModels = !explicitKey && Boolean(githubToken);
   const baseUrl = (
-    process.env.BRIEFING_LLM_BASE_URL ||
-    (useGithubModels
-      ? "https://models.github.ai/inference"
-      : "https://api.deepseek.com/v1")
+    process.env.BRIEFING_LLM_BASE_URL || "https://api.deepseek.com/v1"
   ).replace(/\/+$/, "");
-  const model =
-    process.env.BRIEFING_LLM_MODEL ||
-    (useGithubModels ? "openai/gpt-4o-mini" : "deepseek-chat");
+  const model = process.env.BRIEFING_LLM_MODEL || "deepseek-chat";
 
   const systemPrompt = `你是「深理工周报」的校园主编，负责在周日晚把过去一周（${startDate} 至 ${endDate}，${weekLabel}）的「深理工简报」日报，提炼成一篇 1 分钟可读完的高价值校园周报。
 

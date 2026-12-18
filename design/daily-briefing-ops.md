@@ -8,8 +8,9 @@
    - 脚本 `scripts/briefing/generate-daily-briefing.mjs` 通过微信读书 Web 接口 `/api/mp/cover?bookId=MP_WXS_<biz>` 拉取 `scripts/briefing/sources.json` 中固定深理工公众号的最新推文；
    - 将返回的 `reviewId` 中的 `~` 还原为 `_`，拼出真实的 `https://mp.weixin.qq.com/s/<token>` 原文链接；
    - 免费直抓微信公开文章页，提取精确发布日期（`var ct`）与正文（支持 `#js_content` 及 `content_noencode` 兜底）。
-2. **免费大模型总结**：
-   - GitHub Actions 内置 `permissions: models: read`，默认调用免费 **GitHub Models**（`openai/gpt-4o-mini`）；如需切换 DeepSeek / 通义千问，配置 `BRIEFING_LLM_API_KEY` 即可覆盖。
+2. **大模型总结（支持任意 OpenAI 兼容免费/低价接口）**：
+   - 因 GitHub Models 已于 2026-07-30 下线，需在 GitHub Secrets 中配置 `BRIEFING_LLM_API_KEY`（以及可选的 `BRIEFING_LLM_BASE_URL` 和 `BRIEFING_LLM_MODEL`）。
+   - 推荐免费选项：智谱 BigModel 免费模型（`BRIEFING_LLM_BASE_URL=https://open.bigmodel.cn/api/paas/v4`，`BRIEFING_LLM_MODEL=glm-4-flash`），或硅基流动 / Google Gemini 免费层 / DeepSeek（默认 `https://api.deepseek.com/v1` + `deepseek-chat`）。
 3. **白天分时段增量抓取 + 晚间日报 + 周日晚周报**：
    - `.github/workflows/daily-briefing.yml` 每天北京时间 **11:30 / 15:30 / 19:00** 进行 3 次轻量轮询（`--collect-only`），将新抓到的当日推文增量去重写入 GitHub Actions 缓存池 `.briefing-cache/YYYY-MM-DD.json`（白天不装依赖、不构建、不产生 Git 提交）；
    - 每天北京时间 **22:30** 进行第 4 次抓取并与全天缓存池合并 → 统一 AI 提炼生成当日完整日报 → `npm run build` 校验零断链 → 自动提交并触发 Netlify 上线。

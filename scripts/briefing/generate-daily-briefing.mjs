@@ -710,25 +710,17 @@ function extractJsonObject(text) {
 }
 
 async function summarizeWithLLM(date, articles, docsMap) {
-  const explicitKey = process.env.BRIEFING_LLM_API_KEY || "";
-  const githubToken = process.env.GITHUB_TOKEN || "";
-  const apiKey = explicitKey || githubToken;
+  const apiKey = (process.env.BRIEFING_LLM_API_KEY || "").trim();
   if (!apiKey) {
     throw new Error(
-      "Missing BRIEFING_LLM_API_KEY (or GITHUB_TOKEN for GitHub Models). Set one or run with --no-llm for offline testing."
+      "Missing BRIEFING_LLM_API_KEY (GitHub Models was retired on 2026-07-30). Configure an OpenAI-compatible API key such as Zhipu GLM-4-Flash (free), SiliconFlow, Gemini, or DeepSeek."
     );
   }
 
-  const useGithubModels = !explicitKey && Boolean(githubToken);
   const baseUrl = (
-    process.env.BRIEFING_LLM_BASE_URL ||
-    (useGithubModels
-      ? "https://models.github.ai/inference"
-      : "https://api.deepseek.com/v1")
+    process.env.BRIEFING_LLM_BASE_URL || "https://api.deepseek.com/v1"
   ).replace(/\/+$/, "");
-  const model =
-    process.env.BRIEFING_LLM_MODEL ||
-    (useGithubModels ? "openai/gpt-4o-mini" : "deepseek-chat");
+  const model = process.env.BRIEFING_LLM_MODEL || "deepseek-chat";
 
   const docsList = [...docsMap.entries()]
     .map(([route, title]) => `- ${route}（${title}）`)
