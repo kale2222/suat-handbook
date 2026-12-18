@@ -334,15 +334,34 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function deriveBookIdFromSampleUrl(sampleUrl) {
+  if (!sampleUrl) return "";
+  try {
+    const parsed = new URL(sampleUrl);
+    const biz = parsed.searchParams.get("__biz");
+    if (!biz) return "";
+    const decoded = Buffer.from(biz, "base64").toString("utf8").trim();
+    if (/^\d+$/.test(decoded)) {
+      return `MP_WXS_${decoded}`;
+    }
+  } catch {
+    return "";
+  }
+  return "";
+}
+
 function loadWereadAccounts() {
   const accounts = [];
   if (fs.existsSync(SOURCES_PATH)) {
     const config = JSON.parse(fs.readFileSync(SOURCES_PATH, "utf8"));
     for (const entry of config.wereadAccounts || []) {
-      if (entry.enabled !== false && entry.bookId) {
+      const bookId =
+        String(entry.bookId || "").trim() ||
+        deriveBookIdFromSampleUrl(entry.sampleUrl);
+      if (entry.enabled !== false && bookId) {
         accounts.push({
-          name: entry.name || entry.bookId,
-          bookId: String(entry.bookId).trim(),
+          name: entry.name || bookId,
+          bookId,
         });
       }
     }

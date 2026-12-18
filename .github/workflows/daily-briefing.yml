@@ -2,10 +2,11 @@ name: Daily SUAT Briefing
 
 on:
   schedule:
-    # 白天分时段增量抓取（北京时间 09:30 / 12:30 / 15:30 / 18:30），仅缓存当日新推文，不触发构建与提交
-    - cron: "30 1,4,7,10 * * *"
-    # 晚间汇总发布（北京时间 21:30），合并全天抓取池并生成当日完整日报
-    - cron: "30 13 * * *"
+    # 白天分时段增量抓取（北京时间 11:30 / 15:30 / 19:00），仅缓存当日新推文，不触发构建与提交
+    - cron: "30 3,7 * * *"
+    - cron: "0 11 * * *"
+    # 晚间汇总发布（北京时间 22:30），合并全天抓取池并生成当日完整日报
+    - cron: "30 14 * * *"
   workflow_dispatch:
     inputs:
       date:
@@ -64,7 +65,7 @@ jobs:
           fi
 
           COLLECT_ONLY="false"
-          if [ "$EVENT_NAME" = "schedule" ] && [ "$EVENT_SCHEDULE" = "30 1,4,7,10 * * *" ]; then
+          if [ "$EVENT_NAME" = "schedule" ] && [ "$EVENT_SCHEDULE" != "30 14 * * *" ]; then
             COLLECT_ONLY="true"
           elif [ "$INPUT_COLLECT_ONLY" = "true" ]; then
             COLLECT_ONLY="true"
