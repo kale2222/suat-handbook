@@ -51,18 +51,18 @@ function HomepageHeader() {
         <div className={styles.buttons}>
           <Link
             className="button button--secondary button--lg"
-            to="/docs/深理工手册"
+            to="/briefing"
           >
-            浏览常青手册 →
+            查看深理工简报 →
           </Link>
           <Link
             className={clsx(
               "button button--outline button--lg",
               styles.heroSecondaryBtn
             )}
-            to="/briefing"
+            to="/docs/深理工手册"
           >
-            查看深理工简报
+            浏览常青手册
           </Link>
         </div>
       </div>
@@ -161,7 +161,7 @@ function RecentBriefingsSection() {
 export default function Home(): ReactNode {
   const { siteConfig } = useDocusaurusContext();
   return (
-    <Layout title="深圳理工大学学生百科" description={siteConfig.tagline}>
+    <Layout title="深理工简报与常青手册" description={siteConfig.tagline}>
       <HomepageHeader />
       <main>
         <RecentBriefingsSection />

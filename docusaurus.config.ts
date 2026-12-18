@@ -6,7 +6,7 @@ import recentBriefingsPlugin from "./src/plugins/recent-briefings";
 const config: Config = {
   title: "SUAT 手册",
   tagline:
-    "欢迎使用 SUAT 手册！深圳理工大学（深理工）校内生活、办事与学习百科全书，持续更新，欢迎收藏。",
+    "每日汇总深圳理工大学校园动态、活动与讲座简报，并沉淀校内生活、办事与学习常青手册。",
   favicon: "img/logo.png",
 
   clientModules: ["./src/analytics/client.ts"],
@@ -41,7 +41,7 @@ const config: Config = {
         url: "https://suat-handbook.netlify.app/",
         inLanguage: "zh-Hans",
         description:
-          "深圳理工大学（深理工，SUAT）学生共建的校内生活、办事与学习百科全书。",
+          "深圳理工大学（深理工，SUAT）学生共建的每日校园简报与校内生活、办事、学习常青手册。",
       }),
     },
   ],
@@ -143,7 +143,7 @@ const config: Config = {
       {
         name: "keywords",
         content:
-          "深圳理工大学, 深理工, SUAT, SUAT 手册, 深理工手册, 深圳理工大学新生指南, 校园生活, 办事指南, 学业指南",
+          "深圳理工大学, 深理工, SUAT, SUAT 手册, 深理工简报, 深理工手册, 校园日报, 校园生活, 办事指南, 学业指南",
       },
     ],
     colorMode: {
@@ -157,15 +157,15 @@ const config: Config = {
       },
       items: [
         {
+          to: "/briefing",
+          label: "深理工简报",
+          position: "left",
+        },
+        {
           type: "docSidebar",
           sidebarId: "tutorialSidebar",
           position: "left",
           label: "常青手册",
-        },
-        {
-          to: "/briefing",
-          label: "深理工简报",
-          position: "left",
         },
         {
           href: "https://github.com/kale2222/suat-handbook",
