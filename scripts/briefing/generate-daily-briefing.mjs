@@ -10,18 +10,37 @@ const DOCS_DIR = path.join(REPO_ROOT, "docs");
 const SOURCES_PATH = path.join(__dirname, "sources.json");
 
 const ALLOWED_TAGS = new Set([
-  "重要通知",
-  "校园活动",
-  "讲座科研",
+  "校园通知",
+  "活动讲座",
   "截止提醒",
+  "科研动态",
+  "书院生活",
   "规则变动",
 ]);
 
 const SECTION_META = {
-  notice: { heading: "## 📢 重要通知", badge: "📢 重要通知" },
-  event: { heading: "## 🎯 活动与讲座", badge: "🎯 活动讲座" },
-  deadline: { heading: "## ⏰ 近期截止提醒", badge: "⏰ 截止提醒" },
+  notice: { heading: "## 📢 校园通知", shortTag: "通知" },
+  activity: { heading: "## 🎯 活动与讲座", shortTag: "活动" },
+  deadline: { heading: "## ⏰ 截止提醒", shortTag: "截止" },
+  campus: { heading: "## 🔬 科研与校园动态", shortTag: "动态" },
 };
+
+const EMPTY_FIELD_RE = /^(原文未注明|未注明|暂无|无|不适用|不详|待定|none|null|n\/a|-)$/i;
+
+function cleanOptionalField(value) {
+  if (value === null || value === undefined) return "";
+  const trimmed = String(value).replace(/\r?\n/g, " ").trim();
+  if (!trimmed || EMPTY_FIELD_RE.test(trimmed)) return "";
+  return trimmed;
+}
+
+function escapeHtmlAttr(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
 
 function parseArgs(argv) {
   const args = {
@@ -710,33 +729,38 @@ async function summarizeWithLLM(date, articles, docsMap) {
     .map(([route, title]) => `- ${route}（${title}）`)
     .join("\n");
 
-  const systemPrompt = `你是「深理工简报」的校园编辑助手，负责将深圳理工大学相关微信公众号当天发布的推文，提炼为面向在校生的每日结构化简报。
+  const systemPrompt = `你是「深理工简报」的校园编辑助手，负责将深圳理工大学相关微信公众号当天发布的推文，提炼为面向在校生、30 秒可读完的每日清爽简报。
 
-严格规则：
-1. 过滤低价值内容：纯会议通稿、领导视察、党建/形象宣传且无具体学生可参与事项的文章，不要收录。如果当天所有文章都没有学生实用价值，返回 {"skip_day": true, "items": []}。
-2. 严禁编造：原文未提及的面向人群、时间、截止日期、地点或报名方式，一律填写 "原文未注明"。
+严格分类规则（4 个栏目严格互斥，严禁乱塞）：
+1. "notice"（📢 校园通知）：直接影响日常学习生活的官方通知（图书馆/宿舍/水电/快递/校车调整、教务选课/考试安排、政策变动等）。
+2. "activity"（🎯 活动与讲座）：学生可参与的线下或线上活动（学术讲座、工作坊、音乐会、书院活动、心理团辅、社团招新、比赛等）。
+3. "deadline"（⏰ 截止提醒）：**仅限原文明确写有截止日期**的报名、奖学金、选课、征集或申请事项；没有明确截止时间的严禁归入此栏！
+4. "campus"（🔬 科研与校园动态）：学院/课题组重磅论文成果、获奖喜报、校企合作、值得了解的书院或社团精选动态。论文发表、科研成果必须归入 "campus"，严禁归入 "activity"！
+
+内容与字段规范：
+1. 过滤无实用价值的纯会议通稿、领导视察、套话宣传。如果当天所有文章都没有学生关注价值，返回 {"skip_day": true, "items": []}。
+2. 严禁编造，也严禁填写"原文未注明"：原文没有提及时间/截止、地点/方式或面向人群时，对应字段直接填 null（渲染时会自动隐藏，保持版面干净）。论文/科研动态如果没有面向人群或地点，直接填 null。
 3. source_url 必须原样使用输入文章的 url，不得改写或编造。
-4. section 只能从 "notice"（重要通知）、"event"（活动与讲座）、"deadline"（近期截止提醒）中选一个。
-5. tag 只能从 ["重要通知", "校园活动", "讲座科研", "截止提醒", "规则变动"] 中选一个主标签；extra_tags 可选填同列表内的补充标签。
-6. 若推文内容涉及校园设施、办事流程、选课、接驳车、快递、电费、社团等变动，可能影响现有常青手册页面，从下面给定的路由列表中选出最匹配的 affects_doc_path（必须是列表中的精确路径，否则填 null），并简述 affects_doc_note：
+4. tag 只能从 ["校园通知", "活动讲座", "截止提醒", "科研动态", "书院生活", "规则变动"] 中选一个主标签；extra_tags 可选填同列表内的补充标签。
+5. 若推文内容涉及校园设施、办事流程、选课、接驳车、快递、电费、社团等变动，可能影响现有常青手册页面，从下面给定的路由列表中选出最匹配的 affects_doc_path（必须是列表中的精确路径，否则填 null），并简述 affects_doc_note：
 ${docsList}
 
 输出严格 JSON 对象，格式如下：
 {
   "skip_day": false,
-  "headline_keywords": "用 2-3 个短词概括今日重点，例如：快递柜维护、学术讲座与社团招新",
-  "summary": "一句话概述今日共收录几条、主要包含什么",
+  "headline_keywords": "用 2-3 个短词概括今日重点，例如：图书馆延时、音乐会预告与科研进展",
+  "summary": "一句话概述今日重点（35字以内）",
   "items": [
     {
       "section": "notice",
-      "tag": "重要通知",
+      "tag": "校园通知",
       "extra_tags": [],
-      "title": "一句话标题（简洁明确）",
-      "quick_label": "今日速览表里的简短事项描述（20字以内）",
-      "core_content": "1-2 句话提炼核心事实（面向谁、做什么、有什么变化），不抄宣传套话",
-      "audience": "适用人群或原文未注明",
-      "time_or_deadline": "具体时间或截止日期，或原文未注明",
-      "location_or_method": "具体地点或报名方式，或原文未注明",
+      "title": "简洁明确的标题（去掉冗余前缀和感叹号）",
+      "quick_label": "今日速览里的 1 行要点（24字以内）",
+      "core_content": "1-2 句话直说核心事实（干脆利落，不抄公文套话）",
+      "audience": "适用人群（原文未提或全校通用无需强调时填 null）",
+      "time_or_deadline": "具体时间或截止日期（无则填 null）",
+      "location_or_method": "具体地点或报名方式（无则填 null）",
       "source_name": "来源公众号名称",
       "published_date": "${date}",
       "source_url": "原样保留输入 URL",
@@ -800,15 +824,15 @@ function buildFallbackSummary(date, articles) {
       .join("、"),
     summary: `今日共收录 ${articles.length} 条校园公众号资讯。`,
     items: articles.map((a) => ({
-      section: "notice",
-      tag: "重要通知",
+      section: "campus",
+      tag: "科研动态",
       extra_tags: [],
       title: a.title,
       quick_label: a.title.slice(0, 24),
-      core_content: a.content.split("\n")[0]?.slice(0, 120) || a.title,
-      audience: "原文未注明",
-      time_or_deadline: "原文未注明",
-      location_or_method: "原文未注明",
+      core_content: a.content.split("\n")[0]?.slice(0, 140) || a.title,
+      audience: null,
+      time_or_deadline: null,
+      location_or_method: null,
       source_name: a.sourceName,
       published_date: a.publishedDate || date,
       source_url: a.url,
@@ -816,13 +840,6 @@ function buildFallbackSummary(date, articles) {
       affects_doc_note: null,
     })),
   };
-}
-
-function escapeTableCell(str) {
-  return String(str || "原文未注明")
-    .replace(/\|/g, "\\|")
-    .replace(/\r?\n/g, " ")
-    .trim();
 }
 
 function escapeYamlString(str) {
@@ -837,8 +854,29 @@ function renderDailyBriefingMarkdown(date, digest, validUrls, docsMap) {
   const sanitizedItems = (digest.items || [])
     .filter((item) => item && item.title && validUrls.has(item.source_url))
     .map((item) => {
-      const section = SECTION_META[item.section] ? item.section : "notice";
-      const mainTag = ALLOWED_TAGS.has(item.tag) ? item.tag : "重要通知";
+      const timeOrDeadline = cleanOptionalField(item.time_or_deadline);
+      const locationOrMethod = cleanOptionalField(item.location_or_method);
+      const audience = cleanOptionalField(item.audience);
+
+      let section = SECTION_META[item.section]
+        ? item.section
+        : item.section === "event"
+          ? "activity"
+          : "campus";
+      // 强制兜底：没有明确时间/截止日期的条目不允许进入「截止提醒」
+      if (section === "deadline" && !timeOrDeadline) {
+        section = "notice";
+      }
+
+      const defaultTagBySection = {
+        notice: "校园通知",
+        activity: "活动讲座",
+        deadline: "截止提醒",
+        campus: "科研动态",
+      };
+      const mainTag = ALLOWED_TAGS.has(item.tag)
+        ? item.tag
+        : defaultTagBySection[section];
       const extraTags = Array.isArray(item.extra_tags)
         ? item.extra_tags.filter((t) => ALLOWED_TAGS.has(t))
         : [];
@@ -852,9 +890,9 @@ function renderDailyBriefingMarkdown(date, digest, validUrls, docsMap) {
         title: String(item.title).trim(),
         quickLabel: String(item.quick_label || item.title).trim(),
         coreContent: String(item.core_content || item.title).trim(),
-        audience: String(item.audience || "原文未注明").trim(),
-        timeOrDeadline: String(item.time_or_deadline || "原文未注明").trim(),
-        locationOrMethod: String(item.location_or_method || "原文未注明").trim(),
+        audience,
+        timeOrDeadline,
+        locationOrMethod,
         sourceName: String(item.source_name || "校园公众号").trim(),
         publishedDate: String(item.published_date || date).trim(),
         sourceUrl: String(item.source_url).trim(),
@@ -880,42 +918,55 @@ function renderDailyBriefingMarkdown(date, digest, validUrls, docsMap) {
     "---",
     `slug: "${date}"`,
     `title: "${escapeYamlString(title)}"`,
-    `date: ${date}T21:30:00+08:00`,
+    `date: ${date}T22:30:00+08:00`,
     `tags: [${allTags.join(", ")}]`,
     `description: "${escapeYamlString(description)}"`,
     "---",
     "",
-    "### 今日速览",
-    "",
-    "| 类型 | 事项 | 关键时间 / 截止 | 来源 |",
-    "|---|---|---|---|",
+    ":::info 今日速览",
   ];
 
-  for (const item of sanitizedItems) {
+  const sectionOrder = ["notice", "activity", "deadline", "campus"];
+  const orderedItems = sectionOrder.flatMap((key) =>
+    sanitizedItems.filter((i) => i.section === key)
+  );
+
+  for (const item of orderedItems) {
+    const shortTag = SECTION_META[item.section].shortTag;
+    const timeHint = item.timeOrDeadline ? `（${item.timeOrDeadline}）` : "";
+    const shortSource = item.sourceName.replace(/^深圳理工大学(?!$)/, "");
     lines.push(
-      `| ${SECTION_META[item.section].badge} | ${escapeTableCell(item.quickLabel)} | ${escapeTableCell(item.timeOrDeadline)} | ${escapeTableCell(item.sourceName)} |`
+      `- **【${shortTag}】** ${item.quickLabel}${timeHint} · ${shortSource}`
     );
   }
 
-  lines.push("", "<!-- truncate -->", "");
+  lines.push(":::", "", "<!-- truncate -->", "");
 
-  let counter = 1;
-  for (const sectionKey of ["notice", "event", "deadline"]) {
+  for (const sectionKey of sectionOrder) {
     const group = sanitizedItems.filter((i) => i.section === sectionKey);
     if (group.length === 0) continue;
     lines.push(SECTION_META[sectionKey].heading, "");
     for (const item of group) {
+      lines.push(`### ${item.title}`, "", item.coreContent, "");
+
+      const metaSpans = [];
+      if (item.timeOrDeadline) {
+        metaSpans.push(`<span>📅 <strong>时间</strong>：${escapeHtmlAttr(item.timeOrDeadline)}</span>`);
+      }
+      if (item.locationOrMethod) {
+        metaSpans.push(`<span>📍 <strong>地点</strong>：${escapeHtmlAttr(item.locationOrMethod)}</span>`);
+      }
+      if (item.audience) {
+        metaSpans.push(`<span>👥 <strong>面向</strong>：${escapeHtmlAttr(item.audience)}</span>`);
+      }
+      if (metaSpans.length > 0) {
+        lines.push(`<div className="briefing-meta">${metaSpans.join("")}</div>`, "");
+      }
+
       lines.push(
-        `### ${counter}. ${item.title}`,
-        "",
-        `- **核心内容**：${item.coreContent}`,
-        `- **面向人群**：${item.audience}`,
-        `- **时间 / 截止**：${item.timeOrDeadline}`,
-        `- **地点 / 方式**：${item.locationOrMethod}`,
-        `- **信息来源**：${item.sourceName} · ${item.publishedDate} · [查看原文](${item.sourceUrl})`,
+        `<p className="briefing-source">来源：${escapeHtmlAttr(item.sourceName)} · ${escapeHtmlAttr(item.publishedDate)} · <a href="${escapeHtmlAttr(item.sourceUrl)}" target="_blank" rel="noopener noreferrer">查看原文 ↗</a></p>`,
         ""
       );
-      counter += 1;
     }
   }
 
@@ -934,19 +985,17 @@ function renderDailyBriefingMarkdown(date, digest, validUrls, docsMap) {
   }
 
   if (affectedDocs.length > 0) {
-    lines.push("## 🔄 手册同步提醒", "");
+    lines.push(":::tip 手册同步提醒");
     for (const ref of affectedDocs) {
       lines.push(
         `- **${ref.itemTitle}**：${ref.note}（相关页面：[${ref.docTitle}](${ref.route})）`
       );
     }
-    lines.push("");
+    lines.push(":::", "");
   }
 
   lines.push(
-    "---",
-    "",
-    "*本日报由自动化流水线根据公开公众号推文提炼生成，仅作信息速览与索引，具体安排与报名入口请以原公众号推文为准。*",
+    `<p className="briefing-footer-note">本日报由自动化流水线根据深理工公开公众号推文提炼生成，仅作信息速览与索引，具体安排与报名入口请以原推文为准。</p>`,
     ""
   );
 

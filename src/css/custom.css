@@ -192,6 +192,91 @@ html[data-theme='dark'] .theme-admonition-info {
   font-weight: 600;
 }
 
+/* —— 深理工简报（日报）专属排版微调 —— */
+/* 收敛简报列表页与详情页大标题字号，避免多行巨字压迫感 */
+.blog-list-page article header h2 {
+  font-size: 1.42rem;
+  line-height: 1.38;
+  letter-spacing: -0.01em;
+}
+.blog-post-page article header h1 {
+  font-size: 1.7rem;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+@media (max-width: 768px) {
+  .blog-list-page article header h2 {
+    font-size: 1.25rem;
+  }
+  .blog-post-page article header h1 {
+    font-size: 1.42rem;
+  }
+}
+
+.briefing-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  margin: 0.65rem 0 0.6rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: var(--ifm-global-radius);
+  background: var(--suat-callout-bg);
+  border: 1px solid var(--suat-hairline);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--ifm-font-color-base);
+}
+.briefing-meta span {
+  display: inline;
+}
+.briefing-meta strong {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.briefing-source {
+  margin: 0.45rem 0 1.35rem;
+  padding-bottom: 1.05rem;
+  border-bottom: 1px dashed var(--suat-hairline);
+  font-size: 0.83rem;
+  color: var(--ifm-color-emphasis-700);
+}
+.briefing-source a {
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.briefing-source a:hover {
+  text-decoration: underline;
+}
+.briefing-footer-note {
+  margin-top: 1.5rem;
+  font-size: 0.82rem;
+  color: var(--ifm-color-emphasis-700);
+}
+/* 简报内二级分区标题增加呼吸感 */
+article[itemtype="http://schema.org/BlogPosting"] .markdown h2 {
+  margin-top: 1.75rem;
+  margin-bottom: 0.8rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--suat-hairline);
+  font-size: 1.18rem;
+}
+article[itemtype="http://schema.org/BlogPosting"] .markdown h3 {
+  margin-top: 1.1rem;
+  margin-bottom: 0.45rem;
+  font-size: 1.03rem;
+  line-height: 1.45;
+}
+article[itemtype="http://schema.org/BlogPosting"] .markdown .theme-admonition-info ul {
+  margin-bottom: 0;
+  padding-left: 1.15rem;
+}
+article[itemtype="http://schema.org/BlogPosting"] .markdown .theme-admonition-info li {
+  margin: 0.25rem 0;
+  line-height: 1.55;
+  font-size: 0.92rem;
+}
+
 /* 暗色下 hero 用深紫（而非 Infima 翻转出的亮品红），避免刺眼；见踩坑 P4 */
 html[data-theme='dark'] .hero--primary {
   background-color: #45184b;
