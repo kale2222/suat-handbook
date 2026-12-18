@@ -22,6 +22,7 @@ on:
 permissions:
   contents: write
   issues: write
+  models: read
 
 concurrency:
   group: daily-suat-briefing
@@ -45,14 +46,12 @@ jobs:
       - name: Check required secrets
         id: check_secrets
         env:
-          HAS_LLM_KEY: ${{ secrets.BRIEFING_LLM_API_KEY != '' }}
+          HAS_FEEDS: ${{ secrets.BRIEFING_FEED_URLS != '' }}
         run: |
-          if [ "$HAS_LLM_KEY" != "true" ]; then
-            echo "::notice::BRIEFING_LLM_API_KEY 尚未配置，跳过本次自动生成。请按 design/daily-briefing-ops.md 完成 GitHub Secrets 配置。"
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+          if [ "$HAS_FEEDS" != "true" ]; then
+            echo "::notice::BRIEFING_FEED_URLS 尚未配置，将回退读取 scripts/briefing/sources.json。"
           fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
         if: steps.check_secrets.outputs.ready == 'true'
@@ -62,11 +61,13 @@ jobs:
         id: generate
         if: steps.check_secrets.outputs.ready == 'true'
         env:
+          BRIEFING_WEREAD_COOKIE: ${{ secrets.BRIEFING_WEREAD_COOKIE }}
           BRIEFING_FEED_URLS: ${{ secrets.BRIEFING_FEED_URLS }}
           BRIEFING_FEED_AUTH_HEADER: ${{ secrets.BRIEFING_FEED_AUTH_HEADER }}
           BRIEFING_LLM_API_KEY: ${{ secrets.BRIEFING_LLM_API_KEY }}
           BRIEFING_LLM_BASE_URL: ${{ secrets.BRIEFING_LLM_BASE_URL }}
           BRIEFING_LLM_MODEL: ${{ secrets.BRIEFING_LLM_MODEL }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_DATE: ${{ inputs.date }}
           INPUT_FORCE: ${{ inputs.force }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
@@ -89,11 +90,26 @@ jobs:
             const meta = JSON.parse(fs.readFileSync("/tmp/briefing-meta.json", "utf8"));
             const out = process.env.GITHUB_OUTPUT;
             fs.appendFileSync(out, `generated=${meta.generated}\n`);
+            fs.appendFileSync(out, `auth_expired=${Boolean(meta.authExpired)}\n`);
             fs.appendFileSync(out, `date=${meta.date}\n`);
             fs.appendFileSync(out, `file_path=${meta.filePath || ""}\n`);
             fs.appendFileSync(out, `item_count=${meta.itemCount || 0}\n`);
             fs.appendFileSync(out, `has_affected_docs=${(meta.affectedDocs || []).length > 0}\n`);
           '
+
+      - name: Notify when WeRead cookie expired
+        if: steps.generate.outputs.auth_expired == 'true' && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_DATE: ${{ steps.generate.outputs.date }}
+        run: |
+          TITLE="[简报提醒] 微信读书 Cookie 已失效，需要刷新"
+          EXISTING=$(gh issue list --state open --search "\"${TITLE}\" in:title" --json number --jq 'length')
+          if [ "$EXISTING" != "0" ]; then
+            echo "Auth reminder issue already open."
+            exit 0
+          fi
+          gh issue create --title "$TITLE" --body "今日（${TARGET_DATE}）自动抓取深理工公众号时检测到微信读书登录态失效（\`BRIEFING_WEREAD_COOKIE\`）。请用浏览器重新登录 https://weread.qq.com 后更新仓库 Secret \`BRIEFING_WEREAD_COOKIE\`，并手动触发一次 Daily SUAT Briefing 工作流。"
 
       - name: Verify production build before committing
         if: steps.generate.outputs.generated == 'true' && inputs.dry_run != true

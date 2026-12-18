@@ -1,58 +1,32 @@
-# 深理工简报全自动上线手册（5 分钟一次性配置）
+# 深理工简报（免费开源方案）运维说明
 
-本文档说明如何把已经写好的自动化流水线（`scripts/briefing/generate-daily-briefing.mjs` + `.github/workflows/daily-briefing.yml`）真正跑起来。
+本分支（`feat/daily-briefing-oss`）采用 **¥0 纯云端架构**：无需付费第三方订阅、无需本地开机运行 Docker、无需自购云服务器。
 
-配置完成后，系统会在**每天北京时间 21:30** 自动执行：
-`拉取固定公众号当天推文 → AI 过滤水文并提炼日报 → 运行 Docusaurus 构建校验 → 自动提交推送 → Netlify 自动上线`。
+## 一、架构原理
 
----
+1. **免费公众号发现（参考 `rachelos/we-mp-rss` 的 `weread_mp` 实现）**：
+   - 脚本 `scripts/briefing/generate-daily-briefing.mjs` 通过微信读书 Web 接口 `/api/mp/cover?bookId=MP_WXS_<biz>` 拉取 `scripts/briefing/sources.json` 中固定深理工公众号的最新推文；
+   - 将返回的 `reviewId` 中的 `~` 还原为 `_`，拼出真实的 `https://mp.weixin.qq.com/s/<token>` 原文链接；
+   - 免费直抓微信公开文章页，提取精确发布日期（`var ct`）与正文（支持 `#js_content` 及 `content_noencode` 兜底）。
+2. **免费大模型总结**：
+   - GitHub Actions 内置 `permissions: models: read`，默认调用免费 **GitHub Models**（`openai/gpt-4o-mini`）；如需切换 DeepSeek / 通义千问，配置 `BRIEFING_LLM_API_KEY` 即可覆盖。
+3. **每日自动运行与过期提醒**：
+   - `.github/workflows/daily-briefing.yml` 每晚北京时间 **21:30** 自动运行 → 生成日报 → `npm run build` 校验零断链 → 自动提交并触发 Netlify 上线。
+   - 若微信读书 Cookie 失效，工作流会自动创建一个 `[简报提醒] 微信读书 Cookie 已失效，需要刷新` 的 GitHub Issue 提醒维护者续期。
 
-## 第一步：把固定的几个深理工公众号变成 RSS 订阅源
+## 二、上线前一次性配置（仅需 1 个 Secret）
 
-微信官方没有开放“批量拉取他人公众号文章列表”的 API，因此上游需要一个微信公众号转 RSS 的桥接层。任选下面一种即可：
+1. 在浏览器登录 `https://weread.qq.com/`，打开开发者工具（F12）→ Network → 找任意 `/api/mp/cover` 请求，复制 Request Headers 中的完整 `Cookie`。
+2. 打开 GitHub 仓库 → **Settings → Secrets and variables → Actions → New repository secret**：
+   - Name：`BRIEFING_WEREAD_COOKIE`
+   - Value：粘贴刚才复制的 `Cookie`
+3. 合并到 `main` 后，可在 Actions → **Daily SUAT Briefing** 手动点击 **Run workflow** 验证。
 
-### 方式 1：免费自建 `wewe-rss`（推荐）
-1. 在任意有公网访问能力的机器（云服务器 / Zeabur / Railway）使用仓库自带的 [deploy/wewe-rss/docker-compose.yml](../deploy/wewe-rss/docker-compose.yml) 启动服务（先修改 `AUTH_CODE` 为强密码）。
-2. 浏览器打开 `wewe-rss` 后台，用**微信读书扫码**添加一个小号账号。
-3. 点击「公众号源 → 添加」，粘贴你想固定追踪的几个深理工公众号的任意一篇推文链接（例如：深圳理工大学、各书院、学生会/总务相关号），系统会自动识别并订阅该公众号。
-4. 复制后台的**全部汇总订阅地址**：`https://你的wewe-rss域名/feeds/all.atom`（也可以分别复制单个公众号的 `.atom` 或 `.json` 地址）。
+## 三、如何新增固定公众号
 
-> 提示：`wewe-rss` 的微信读书登录态每隔几周可能过期，过期时打开后台重新扫一次码即可；切勿调高抓频或使用主力微信号。
+任意找该公众号的一篇历史推文链接（含 `__biz=XXXX`），将 `__biz` 做 Base64 解码得到数字 ID，拼接为 `MP_WXS_<数字ID>`，加入 `scripts/briefing/sources.json` 的 `wereadAccounts` 数组即可。
 
-### 方式 2：直接用第三方公众号 RSS / 数据服务
-如果你不想维护扫码续期，也可以把任意第三方公众号 RSS 服务的标准 `.rss` / `.atom` / `.json` 链接直接填入下面第二步，**仓库代码零改动兼容**。
+## 四、方案已知限制
 
----
-
-## 第二步：在 GitHub 仓库配置 2 个必填 Secret
-
-进入 GitHub 仓库 → **Settings → Secrets and variables → Actions → New repository secret**：
-
-| Secret 名称 | 是否必填 | 说明与示例 |
-|---|---|---|
-| `BRIEFING_FEED_URLS` | **必填** | 公众号 RSS 地址，多个用换行或逗号分隔；支持 `公众号名称\|https://...` 或直接填 `https://你的域名/feeds/all.atom` |
-| `BRIEFING_LLM_API_KEY` | **必填** | OpenAI 兼容接口的 API Key（推荐 DeepSeek / 通义千问 / 硅基流动，每天总结几篇推文成本约 ¥0.01） |
-| `BRIEFING_LLM_BASE_URL` | 可选 | 默认 `https://api.deepseek.com/v1`；换通义千问可填 `https://dashscope.aliyuncs.com/compatible-mode/v1` |
-| `BRIEFING_LLM_MODEL` | 可选 | 默认 `deepseek-chat`；可按需改为 `qwen-plus`、`gpt-4o-mini` 等 |
-| `BRIEFING_FEED_AUTH_HEADER` | 可选 | 如果你的订阅源需要鉴权头，填 `Authorization: Bearer xxx` |
-
----
-
-## 第三步：合并上线 & 手动试跑一次
-
-1. 删除原型阶段的 2 篇示例日报（`briefings/2026-12-17.md`、`briefings/2026-12-16.md`），将 `feat/daily-briefing` 合并并推送到 `main`（GitHub Actions 定时任务仅在默认分支 `main` 上生效）。
-2. 进入 GitHub 仓库 → **Actions → Daily SUAT Briefing → Run workflow**：
-   - 先勾选 `dry_run = true` 跑一次，在日志里确认抓到了当天文章、AI 输出格式正常；
-   - 再取消勾选 `dry_run` 正式跑一次，检查 `briefings/YYYY-MM-DD.md` 是否自动生成并触发 Netlify 发布。
-
----
-
-## 本地调试命令速查
-
-```bash
-# 1. 不调用大模型、用本地示例 Feed 测试整个解析与渲染链路
-npm run briefing:generate -- --date 2026-12-17 --feed-file /tmp/test.atom --no-llm --dry-run
-
-# 2. 用真实 LLM + 指定单篇微信推文链接临时补发某天日报
-BRIEFING_LLM_API_KEY=你的key npm run briefing:generate -- --date 2026-12-17 --urls https://mp.weixin.qq.com/s/xxxx
-```
+- 微信读书 `/api/mp/cover` 每次只返回每个公众号**最新 1 篇**推文（如果某个号同一天分两次群发，当天晚间只会抓到最新那次）。
+- 微信读书 Cookie 隔数周可能失效，收到 GitHub Issue 提醒后重新复制一次 `BRIEFING_WEREAD_COOKIE` 即可。

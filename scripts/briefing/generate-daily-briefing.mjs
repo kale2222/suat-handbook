@@ -254,6 +254,208 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 20000) {
   }
 }
 
+function extractJsSingleQuoted(html, marker) {
+  const start = html.indexOf(marker);
+  if (start < 0) return "";
+  let i = start + marker.length;
+  let out = "";
+  while (i < html.length) {
+    const ch = html[i];
+    if (ch === "\\" && i + 1 < html.length) {
+      out += html.slice(i, i + 2);
+      i += 2;
+      continue;
+    }
+    if (ch === "'") break;
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+function unescapeJsString(raw) {
+  let out = "";
+  for (let i = 0; i < raw.length; i += 1) {
+    if (raw[i] === "\\" && i + 1 < raw.length) {
+      const next = raw[i + 1];
+      if (next === "x" && i + 3 < raw.length) {
+        const code = parseInt(raw.slice(i + 2, i + 4), 16);
+        if (!Number.isNaN(code)) {
+          out += String.fromCharCode(code);
+          i += 3;
+          continue;
+        }
+      }
+      const map = { n: "\n", t: "\t", r: "\r", "'": "'", '"': '"', "\\": "\\" };
+      out += map[next] ?? next;
+      i += 1;
+    } else {
+      out += raw[i];
+    }
+  }
+  return out;
+}
+
+function extractContentNoencode(html) {
+  if (!html) return "";
+  const raw =
+    extractJsSingleQuoted(html, "content_noencode: '") ||
+    extractJsSingleQuoted(html, "content_noencode:'");
+  if (!raw) return "";
+  return unescapeJsString(raw)
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, 6000);
+}
+
+function extractArticleBodyFromHtml(html) {
+  if (!html) return "";
+  const contentMatch = html.match(
+    /<div[^>]*id=["']js_content["'][^>]*>([\s\S]*?)<\/div>\s*(?:<script|<div[^>]*id=["']js_tags|<div[^>]*class=["']ct_mpda)/i
+  );
+  if (contentMatch?.[1]) {
+    const plain = htmlToPlainText(contentMatch[1]);
+    if (plain.length >= 40) return plain;
+  }
+  const noencode = extractContentNoencode(html);
+  if (noencode) return noencode;
+  return htmlToPlainText(html);
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function loadWereadAccounts() {
+  const accounts = [];
+  if (fs.existsSync(SOURCES_PATH)) {
+    const config = JSON.parse(fs.readFileSync(SOURCES_PATH, "utf8"));
+    for (const entry of config.wereadAccounts || []) {
+      if (entry.enabled !== false && entry.bookId) {
+        accounts.push({
+          name: entry.name || entry.bookId,
+          bookId: String(entry.bookId).trim(),
+        });
+      }
+    }
+  }
+  return accounts;
+}
+
+function buildMpUrlFromToken(rawToken) {
+  const cleaned = String(rawToken || "").trim().replace(/~/g, "_");
+  if (!cleaned) return "";
+  return `https://mp.weixin.qq.com/s/${encodeURIComponent(cleaned)}`;
+}
+
+function buildMpUrlFromReviewId(reviewId, bookId = "") {
+  const raw = String(reviewId || "").trim();
+  if (!raw) return "";
+  let token = raw;
+  const prefix = bookId ? `${bookId}_` : "";
+  if (prefix && raw.startsWith(prefix)) {
+    token = raw.slice(prefix.length);
+  } else if (token.includes("_")) {
+    token = token.split("_").pop() || "";
+  }
+  return buildMpUrlFromToken(token);
+}
+
+function buildWereadHeaders(cookie) {
+  return {
+    Cookie: cookie,
+    "User-Agent":
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    Accept: "application/json, text/plain, */*",
+    "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+    Origin: "https://weread.qq.com",
+    Referer: "https://weread.qq.com/",
+  };
+}
+
+function isWereadAuthErrorCode(code) {
+  return code === -2012 || code === -2041 || code === -2010 || code === -2014;
+}
+
+async function fetchWereadMpContent(reviewId, cookie) {
+  if (!reviewId || !cookie) return "";
+  try {
+    const res = await fetchWithTimeout(
+      `https://weread.qq.com/web/mp/content?reviewId=${encodeURIComponent(reviewId)}`,
+      { headers: buildWereadHeaders(cookie) },
+      20000
+    );
+    if (!res.ok) return "";
+    const html = await res.text();
+    if (/环境异常|完成验证|wappoc_appmsgcaptcha/i.test(html)) return "";
+    return extractArticleBodyFromHtml(html);
+  } catch (err) {
+    console.warn(`[warn] WeRead content fetch failed for ${reviewId}: ${err.message}`);
+    return "";
+  }
+}
+
+async function fetchWereadAccountArticles(account, cookie, targetDate, state) {
+  const headers = buildWereadHeaders(cookie);
+  const collected = [];
+
+  // Primary: /api/mp/cover (proven reliable in 2026; /web/mp/articles returns -2041 on web cookies)
+  try {
+    console.log(`[info] [WeRead] Fetching latest article via /api/mp/cover: ${account.name} (${account.bookId})`);
+    const res = await fetchWithTimeout(
+      `https://weread.qq.com/api/mp/cover?bookId=${encodeURIComponent(account.bookId)}`,
+      { headers },
+      20000
+    );
+    if (res.status === 401 || res.status === 499) {
+      state.authExpired = true;
+      console.warn(`[warn] [WeRead] Auth/quota HTTP ${res.status} for ${account.name}`);
+      return collected;
+    }
+    if (!res.ok) {
+      console.warn(`[warn] [WeRead] /api/mp/cover HTTP ${res.status} for ${account.name}`);
+      return collected;
+    }
+
+    const cover = await res.json();
+    const errCode = Number(cover.errCode ?? cover.errcode ?? cover.data?.errcode ?? 0);
+    if (errCode !== 0) {
+      if (isWereadAuthErrorCode(errCode)) {
+        state.authExpired = true;
+      }
+      console.warn(
+        `[warn] [WeRead] /api/mp/cover errCode=${errCode} (${cover.errMsg || cover.errmsg || cover.data?.errmsg || ""}) for ${account.name}`
+      );
+      return collected;
+    }
+
+    const reviewId = String(cover.reviewId || "").trim();
+    const title = String(cover.title || "").trim();
+    if (!reviewId || !title) {
+      console.warn(`[warn] [WeRead] Empty cover for ${account.name}`);
+      return collected;
+    }
+
+    const url = buildMpUrlFromReviewId(reviewId, account.bookId);
+    // Fetch direct mp.weixin.qq.com page to get accurate publish date (`var ct = ...`) and full text
+    const pageInfo = await fetchArticlePageBestEffort(url);
+    collected.push({
+      title: pageInfo?.title || title,
+      url,
+      reviewId,
+      sourceName: cover.name || account.name,
+      publishedDate: pageInfo?.publishedDate || "",
+      content: pageInfo?.content || htmlToPlainText(cover.digest || ""),
+    });
+  } catch (err) {
+    console.warn(`[warn] [WeRead] /api/mp/cover error for ${account.name}: ${err.message}`);
+  }
+
+  return collected;
+}
+
 async function fetchArticlePageBestEffort(url) {
   if (!/^https?:\/\//i.test(url)) return null;
   try {
@@ -282,9 +484,6 @@ async function fetchArticlePageBestEffort(url) {
     const authorMatch =
       html.match(/id=["']js_name["'][^>]*>([\s\S]*?)<\/a>/i) ||
       html.match(/var\s+nickname\s*=\s*htmlDecode\(["']([^"']+)["']\)/i);
-    const contentMatch = html.match(
-      /<div[^>]*id=["']js_content["'][^>]*>([\s\S]*?)<\/div>\s*(?:<script|<div[^>]*id=["']js_tags|<div[^>]*class=["']ct_mpda)/i
-    );
     const dateMatch = html.match(/var\s+ct\s*=\s*["']?(\d{10})["']?/);
 
     return {
@@ -293,7 +492,7 @@ async function fetchArticlePageBestEffort(url) {
       publishedDate: dateMatch?.[1]
         ? getBeijingDateString(Number(dateMatch[1]) * 1000)
         : "",
-      content: htmlToPlainText(contentMatch?.[1] || html),
+      content: extractArticleBodyFromHtml(html),
     };
   } catch (err) {
     console.warn(`[warn] Failed fetching article ${url}: ${err.message}`);
@@ -301,9 +500,10 @@ async function fetchArticlePageBestEffort(url) {
   }
 }
 
-async function collectArticles(args) {
+async function collectArticles(args, state = { authExpired: false }) {
   const rawArticles = [];
   const authHeader = process.env.BRIEFING_FEED_AUTH_HEADER || "";
+  const wereadCookie = (process.env.BRIEFING_WEREAD_COOKIE || "").trim();
 
   // 1) Local fixture/feed files (for testing or offline runs)
   for (const feedFile of args.feedFiles) {
@@ -312,7 +512,32 @@ async function collectArticles(args) {
     rawArticles.push(...parseFeedText(text, path.basename(feedFile)));
   }
 
-  // 2) Configured remote RSS / Atom / JSON feeds
+  // 2) Free open-source WeRead MP accounts (inspired by rachelos/we-mp-rss)
+  const wereadAccounts = loadWereadAccounts();
+  if (wereadAccounts.length > 0 && args.feedFiles.length === 0) {
+    if (!wereadCookie) {
+      console.warn(
+        "[warn] BRIEFING_WEREAD_COOKIE is not set; skipping WeRead MP accounts."
+      );
+    } else {
+      for (let idx = 0; idx < wereadAccounts.length; idx += 1) {
+        if (idx > 0) await sleep(1500);
+        const items = await fetchWereadAccountArticles(
+          wereadAccounts[idx],
+          wereadCookie,
+          args.date,
+          state
+        );
+        rawArticles.push(...items);
+        if (state.authExpired) {
+          console.warn("[warn] [WeRead] Stopping remaining accounts due to auth/quota error.");
+          break;
+        }
+      }
+    }
+  }
+
+  // 3) Configured remote RSS / Atom / JSON feeds
   const feeds = loadFeedConfigs();
   for (const feed of feeds) {
     try {
@@ -370,11 +595,20 @@ async function collectArticles(args) {
     if (seen.has(dedupKey)) continue;
     seen.add(dedupKey);
 
-    // If RSS only included a short snippet, try one polite page fetch
+    // If article only has a short snippet, enrich full text (WeRead content first, then direct mp page)
     if (item.content.length < 120 && /^https?:\/\//i.test(item.url) && args.feedFiles.length === 0) {
-      const enriched = await fetchArticlePageBestEffort(item.url);
-      if (enriched?.content && enriched.content.length > item.content.length) {
-        item.content = enriched.content;
+      if (item.reviewId && wereadCookie && !state.authExpired) {
+        await sleep(1000);
+        const wereadText = await fetchWereadMpContent(item.reviewId, wereadCookie);
+        if (wereadText && wereadText.length > item.content.length) {
+          item.content = wereadText;
+        }
+      }
+      if (item.content.length < 120) {
+        const enriched = await fetchArticlePageBestEffort(item.url);
+        if (enriched?.content && enriched.content.length > item.content.length) {
+          item.content = enriched.content;
+        }
       }
     }
 
@@ -427,17 +661,25 @@ function extractJsonObject(text) {
 }
 
 async function summarizeWithLLM(date, articles, docsMap) {
-  const apiKey = process.env.BRIEFING_LLM_API_KEY || "";
+  const explicitKey = process.env.BRIEFING_LLM_API_KEY || "";
+  const githubToken = process.env.GITHUB_TOKEN || "";
+  const apiKey = explicitKey || githubToken;
   if (!apiKey) {
     throw new Error(
-      "Missing BRIEFING_LLM_API_KEY environment variable. Set it or run with --no-llm for offline testing."
+      "Missing BRIEFING_LLM_API_KEY (or GITHUB_TOKEN for GitHub Models). Set one or run with --no-llm for offline testing."
     );
   }
 
+  const useGithubModels = !explicitKey && Boolean(githubToken);
   const baseUrl = (
-    process.env.BRIEFING_LLM_BASE_URL || "https://api.deepseek.com/v1"
+    process.env.BRIEFING_LLM_BASE_URL ||
+    (useGithubModels
+      ? "https://models.github.ai/inference"
+      : "https://api.deepseek.com/v1")
   ).replace(/\/+$/, "");
-  const model = process.env.BRIEFING_LLM_MODEL || "deepseek-chat";
+  const model =
+    process.env.BRIEFING_LLM_MODEL ||
+    (useGithubModels ? "openai/gpt-4o-mini" : "deepseek-chat");
 
   const docsList = [...docsMap.entries()]
     .map(([route, title]) => `- ${route}（${title}）`)
@@ -721,7 +963,8 @@ async function main() {
     return;
   }
 
-  const articles = await collectArticles(args);
+  const collectState = { authExpired: false };
+  const articles = await collectArticles(args, collectState);
   console.log(`[info] Collected ${articles.length} article(s) for ${args.date}.`);
 
   if (articles.length === 0) {
@@ -729,7 +972,8 @@ async function main() {
     writeMeta(args.outputMeta, {
       date: args.date,
       generated: false,
-      reason: "no_articles",
+      reason: collectState.authExpired ? "auth_expired" : "no_articles",
+      authExpired: collectState.authExpired,
       filePath: "",
       itemCount: 0,
       affectedDocs: [],

@@ -1,16 +1,32 @@
 {
-  "$comment": "固定的深理工相关微信公众号订阅源配置。推荐配合 wewe-rss（如 https://你的域名/feeds/all.atom 或单号 /feeds/MP_WXS_xxx.atom）或任意标准 RSS/Atom/JSON Feed。也可以通过 GitHub Secret BRIEFING_FEED_URLS 覆盖（支持逗号/换行分隔，或 name|url 格式）。",
+  "$comment": "免费开源方案：通过微信读书 Web 接口（参考 rachelos/we-mp-rss weread_mp 实现）直接拉取固定深理工公众号更新，无需付费 API、无需本地 Docker。bookId 规则为 MP_WXS_<base64解码后的__biz数字>。可选同时配置 feeds（RSS/Atom/JSON）。",
   "timezone": "Asia/Shanghai",
-  "feeds": [
+  "wereadAccounts": [
     {
-      "name": "深圳理工大学（待填入真实 RSS 地址）",
-      "url": "",
-      "enabled": false
+      "name": "深圳理工大学",
+      "bookId": "MP_WXS_3889433340",
+      "enabled": true
     },
     {
-      "name": "深理工书院/总务汇总源（wewe-rss all.atom）",
-      "url": "",
-      "enabled": false
+      "name": "深圳理工大学曙光书院",
+      "bookId": "MP_WXS_3947285905",
+      "enabled": true
+    },
+    {
+      "name": "深圳理工大学袁庚书院",
+      "bookId": "MP_WXS_3897870707",
+      "enabled": true
+    },
+    {
+      "name": "深圳理工大学图书馆",
+      "bookId": "MP_WXS_3946807842",
+      "enabled": true
+    },
+    {
+      "name": "SUAT学生工作",
+      "bookId": "MP_WXS_3975300451",
+      "enabled": true
     }
-  ]
+  ],
+  "feeds": []
 }
