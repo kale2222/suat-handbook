@@ -2,7 +2,9 @@ name: Daily SUAT Briefing
 
 on:
   schedule:
-    # 每天北京时间 21:30（UTC 13:30）自动拉取当天公众号推文并生成日报
+    # 白天分时段增量抓取（北京时间 09:30 / 12:30 / 15:30 / 18:30），仅缓存当日新推文，不触发构建与提交
+    - cron: "30 1,4,7,10 * * *"
+    # 晚间汇总发布（北京时间 21:30），合并全天抓取池并生成当日完整日报
     - cron: "30 13 * * *"
   workflow_dispatch:
     inputs:
@@ -10,6 +12,10 @@ on:
         description: "目标日期（YYYY-MM-DD，留空默认今天北京时间）"
         required: false
         default: ""
+      collect_only:
+        description: "仅增量抓取并更新当日缓存，不发布日报"
+        type: boolean
+        default: false
       force:
         description: "若当日日报已存在，是否强制覆盖重新生成"
         type: boolean
@@ -43,23 +49,42 @@ jobs:
           node-version: 20
           cache: npm
 
-      - name: Check required secrets
-        id: check_secrets
+      - name: Determine run mode and Beijing date
+        id: mode
         env:
-          HAS_FEEDS: ${{ secrets.BRIEFING_FEED_URLS != '' }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
+          INPUT_DATE: ${{ inputs.date }}
+          INPUT_COLLECT_ONLY: ${{ inputs.collect_only }}
         run: |
-          if [ "$HAS_FEEDS" != "true" ]; then
-            echo "::notice::BRIEFING_FEED_URLS 尚未配置，将回退读取 scripts/briefing/sources.json。"
+          if [ -n "$INPUT_DATE" ]; then
+            TARGET_DATE="$INPUT_DATE"
+          else
+            TARGET_DATE=$(TZ=Asia/Shanghai date +%Y-%m-%d)
           fi
-          echo "ready=true" >> "$GITHUB_OUTPUT"
 
-      - name: Install dependencies
-        if: steps.check_secrets.outputs.ready == 'true'
-        run: npm ci
+          COLLECT_ONLY="false"
+          if [ "$EVENT_NAME" = "schedule" ] && [ "$EVENT_SCHEDULE" = "30 1,4,7,10 * * *" ]; then
+            COLLECT_ONLY="true"
+          elif [ "$INPUT_COLLECT_ONLY" = "true" ]; then
+            COLLECT_ONLY="true"
+          fi
 
-      - name: Fetch feeds and generate daily briefing
+          echo "date=$TARGET_DATE" >> "$GITHUB_OUTPUT"
+          echo "collect_only=$COLLECT_ONLY" >> "$GITHUB_OUTPUT"
+          echo "pool_file=.briefing-cache/${TARGET_DATE}.json" >> "$GITHUB_OUTPUT"
+          echo "Running for date=$TARGET_DATE collect_only=$COLLECT_ONLY"
+
+      - name: Restore today's collected article pool
+        uses: actions/cache/restore@v4
+        with:
+          path: .briefing-cache
+          key: briefing-pool-${{ steps.mode.outputs.date }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            briefing-pool-${{ steps.mode.outputs.date }}-
+
+      - name: Collect articles and optionally generate daily briefing
         id: generate
-        if: steps.check_secrets.outputs.ready == 'true'
         env:
           BRIEFING_WEREAD_COOKIE: ${{ secrets.BRIEFING_WEREAD_COOKIE }}
           BRIEFING_FEED_URLS: ${{ secrets.BRIEFING_FEED_URLS }}
@@ -68,13 +93,15 @@ jobs:
           BRIEFING_LLM_BASE_URL: ${{ secrets.BRIEFING_LLM_BASE_URL }}
           BRIEFING_LLM_MODEL: ${{ secrets.BRIEFING_LLM_MODEL }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          INPUT_DATE: ${{ inputs.date }}
+          TARGET_DATE: ${{ steps.mode.outputs.date }}
+          COLLECT_ONLY: ${{ steps.mode.outputs.collect_only }}
+          POOL_FILE: ${{ steps.mode.outputs.pool_file }}
           INPUT_FORCE: ${{ inputs.force }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          ARGS="--output-meta /tmp/briefing-meta.json"
-          if [ -n "$INPUT_DATE" ]; then
-            ARGS="$ARGS --date $INPUT_DATE"
+          ARGS="--date ${TARGET_DATE} --pool-file ${POOL_FILE} --output-meta /tmp/briefing-meta.json"
+          if [ "$COLLECT_ONLY" = "true" ]; then
+            ARGS="$ARGS --collect-only"
           fi
           if [ "$INPUT_FORCE" = "true" ]; then
             ARGS="$ARGS --force"
@@ -97,6 +124,13 @@ jobs:
             fs.appendFileSync(out, `has_affected_docs=${(meta.affectedDocs || []).length > 0}\n`);
           '
 
+      - name: Save updated daily article pool
+        if: always() && hashFiles('.briefing-cache/*.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .briefing-cache
+          key: briefing-pool-${{ steps.mode.outputs.date }}-${{ github.run_id }}-${{ github.run_attempt }}
+
       - name: Notify when WeRead cookie expired
         if: steps.generate.outputs.auth_expired == 'true' && inputs.dry_run != true
         env:
@@ -110,6 +144,10 @@ jobs:
             exit 0
           fi
           gh issue create --title "$TITLE" --body "今日（${TARGET_DATE}）自动抓取深理工公众号时检测到微信读书登录态失效（\`BRIEFING_WEREAD_COOKIE\`）。请用浏览器重新登录 https://weread.qq.com 后更新仓库 Secret \`BRIEFING_WEREAD_COOKIE\`，并手动触发一次 Daily SUAT Briefing 工作流。"
+
+      - name: Install dependencies for build verification
+        if: steps.generate.outputs.generated == 'true' && inputs.dry_run != true
+        run: npm ci
 
       - name: Verify production build before committing
         if: steps.generate.outputs.generated == 'true' && inputs.dry_run != true

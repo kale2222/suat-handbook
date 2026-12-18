@@ -28,6 +28,8 @@ function parseArgs(argv) {
     date: getBeijingDateString(new Date()),
     urls: [],
     feedFiles: [],
+    poolFile: "",
+    collectOnly: false,
     dryRun: false,
     force: false,
     noLlm: false,
@@ -47,6 +49,10 @@ function parseArgs(argv) {
       );
     } else if (arg === "--feed-file" && argv[i + 1]) {
       args.feedFiles.push(argv[++i]);
+    } else if (arg === "--pool-file" && argv[i + 1]) {
+      args.poolFile = argv[++i];
+    } else if (arg === "--collect-only") {
+      args.collectOnly = true;
     } else if (arg === "--dry-run") {
       args.dryRun = true;
     } else if (arg === "--force") {
@@ -932,6 +938,60 @@ function renderDailyBriefingMarkdown(date, digest, validUrls, docsMap) {
   };
 }
 
+function loadArticlePool(poolFile, targetDate) {
+  if (!poolFile) return [];
+  const resolved = path.resolve(REPO_ROOT, poolFile);
+  if (!fs.existsSync(resolved)) return [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(resolved, "utf8"));
+    const list = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed.articles)
+        ? parsed.articles
+        : [];
+    return list.filter(
+      (item) => item && item.title && item.url && item.publishedDate === targetDate
+    );
+  } catch (err) {
+    console.warn(`[warn] Failed to read pool file ${poolFile}: ${err.message}`);
+    return [];
+  }
+}
+
+function mergeArticlePools(existingArticles, newArticles) {
+  const byKey = new Map();
+  for (const item of [...existingArticles, ...newArticles]) {
+    if (!item?.title || !item?.url) continue;
+    const key = `${item.url.split("#")[0]}::${item.title}`;
+    const prev = byKey.get(key);
+    if (!prev) {
+      byKey.set(key, item);
+    } else if ((item.content || "").length > (prev.content || "").length) {
+      byKey.set(key, { ...prev, ...item });
+    }
+  }
+  return [...byKey.values()];
+}
+
+function saveArticlePool(poolFile, targetDate, articles) {
+  if (!poolFile) return;
+  const resolved = path.resolve(REPO_ROOT, poolFile);
+  fs.mkdirSync(path.dirname(resolved), { recursive: true });
+  fs.writeFileSync(
+    resolved,
+    JSON.stringify(
+      {
+        date: targetDate,
+        updatedAt: new Date().toISOString(),
+        articles,
+      },
+      null,
+      2
+    ),
+    "utf8"
+  );
+}
+
 function writeMeta(metaPath, meta) {
   if (!metaPath) return;
   fs.mkdirSync(path.dirname(path.resolve(REPO_ROOT, metaPath)), {
@@ -948,7 +1008,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const targetFile = path.join(BRIEFINGS_DIR, `${args.date}.md`);
 
-  if (fs.existsSync(targetFile) && !args.force && !args.dryRun) {
+  if (!args.collectOnly && fs.existsSync(targetFile) && !args.force && !args.dryRun) {
     console.log(
       `[info] ${path.relative(REPO_ROOT, targetFile)} already exists. Pass --force to regenerate.`
     );
@@ -963,9 +1023,32 @@ async function main() {
     return;
   }
 
+  const existingPool = loadArticlePool(args.poolFile, args.date);
   const collectState = { authExpired: false };
-  const articles = await collectArticles(args, collectState);
-  console.log(`[info] Collected ${articles.length} article(s) for ${args.date}.`);
+  const freshArticles = await collectArticles(args, collectState);
+  const articles = mergeArticlePools(existingPool, freshArticles);
+
+  if (args.poolFile) {
+    saveArticlePool(args.poolFile, args.date, articles);
+    console.log(
+      `[info] Pool updated (${args.poolFile}): existing=${existingPool.length}, fresh=${freshArticles.length}, merged=${articles.length}.`
+    );
+  }
+
+  console.log(`[info] Total ${articles.length} article(s) ready for ${args.date}.`);
+
+  if (args.collectOnly) {
+    writeMeta(args.outputMeta, {
+      date: args.date,
+      generated: false,
+      reason: collectState.authExpired ? "auth_expired" : "collected_only",
+      authExpired: collectState.authExpired,
+      filePath: "",
+      itemCount: articles.length,
+      affectedDocs: [],
+    });
+    return;
+  }
 
   if (articles.length === 0) {
     console.log(`[info] No articles published on ${args.date}. Skipping.`);

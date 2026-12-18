@@ -10,9 +10,10 @@
    - 免费直抓微信公开文章页，提取精确发布日期（`var ct`）与正文（支持 `#js_content` 及 `content_noencode` 兜底）。
 2. **免费大模型总结**：
    - GitHub Actions 内置 `permissions: models: read`，默认调用免费 **GitHub Models**（`openai/gpt-4o-mini`）；如需切换 DeepSeek / 通义千问，配置 `BRIEFING_LLM_API_KEY` 即可覆盖。
-3. **每日自动运行与过期提醒**：
-   - `.github/workflows/daily-briefing.yml` 每晚北京时间 **21:30** 自动运行 → 生成日报 → `npm run build` 校验零断链 → 自动提交并触发 Netlify 上线。
-   - 若微信读书 Cookie 失效，工作流会自动创建一个 `[简报提醒] 微信读书 Cookie 已失效，需要刷新` 的 GitHub Issue 提醒维护者续期。
+3. **白天分时段增量抓取 + 晚间汇总发布**：
+   - `.github/workflows/daily-briefing.yml` 每天北京时间 **09:30 / 12:30 / 15:30 / 18:30** 进行 4 次轻量轮询（`--collect-only`），将新抓到的当日推文增量去重写入 GitHub Actions 缓存池 `.briefing-cache/YYYY-MM-DD.json`（白天不装依赖、不构建、不产生 Git 提交）；
+   - 每天北京时间 **21:30** 进行第 5 次抓取并与全天缓存池合并 → 统一 AI 提炼生成当日完整日报 → `npm run build` 校验零断链 → 自动提交并触发 Netlify 上线。
+   - 若任意时段检测到微信读书 Cookie 失效，工作流会自动创建一个 `[简报提醒] 微信读书 Cookie 已失效，需要刷新` 的 GitHub Issue 提醒维护者续期。
 
 ## 二、上线前一次性配置（仅需 1 个 Secret）
 

@@ -8,6 +8,7 @@
 .docusaurus
 .cache-loader
 .worktrees/
+.briefing-cache/
 
 # Misc
 .DS_Store
