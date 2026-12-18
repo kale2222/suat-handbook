@@ -192,7 +192,175 @@ html[data-theme='dark'] .theme-admonition-info {
   font-weight: 600;
 }
 
-/* —— 深理工简报（日报）专属排版微调 —— */
+/* —— 深理工简报（日报 / 周报）专属视觉区分与排版 —— */
+:root {
+  --suat-weekly-accent: #0969da;
+  --suat-weekly-bg: #ddf4ff;
+  --suat-weekly-border: rgba(9, 105, 218, 0.25);
+  --suat-daily-bg: rgba(132, 34, 144, 0.08);
+  --suat-daily-border: rgba(132, 34, 144, 0.22);
+}
+html[data-theme='dark'] {
+  --suat-weekly-accent: #58a6ff;
+  --suat-weekly-bg: rgba(56, 139, 253, 0.16);
+  --suat-weekly-border: rgba(88, 166, 255, 0.32);
+  --suat-daily-bg: rgba(196, 111, 204, 0.16);
+  --suat-daily-border: rgba(196, 111, 204, 0.32);
+}
+
+/* 文章眉标徽章（列表页 + 详情页标题正上方） */
+.briefing-eyebrow {
+  margin-bottom: 0.5rem;
+}
+.briefing-type-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.62rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+}
+.briefing-type-badge--daily {
+  color: var(--ifm-color-primary);
+  background: var(--suat-daily-bg);
+  border: 1px solid var(--suat-daily-border);
+}
+.briefing-type-badge--weekly {
+  color: var(--suat-weekly-accent);
+  background: var(--suat-weekly-bg);
+  border: 1px solid var(--suat-weekly-border);
+}
+
+/* 左侧简报导航栏：筛选胶囊 + 周报/日报分组 */
+.briefing-sidebar {
+  position: sticky;
+  top: calc(var(--ifm-navbar-height) + 1.5rem);
+  max-height: calc(100vh - var(--ifm-navbar-height) - 2rem);
+  overflow-y: auto;
+  padding-right: 0.5rem;
+}
+.briefing-sidebar-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin-bottom: 0.7rem;
+  color: var(--ifm-font-color-base);
+}
+.briefing-sidebar-filters {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 1.15rem;
+}
+.briefing-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ifm-color-emphasis-700);
+  background: var(--ifm-card-background-color);
+  border: 1px solid var(--suat-hairline);
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+.briefing-filter-pill:hover {
+  text-decoration: none;
+  color: var(--ifm-font-color-base);
+  border-color: var(--ifm-color-emphasis-400);
+}
+.briefing-filter-pill--active {
+  color: #fff;
+  background: var(--ifm-font-color-base);
+  border-color: var(--ifm-font-color-base);
+}
+html[data-theme='dark'] .briefing-filter-pill--active {
+  color: #0d1117;
+}
+.briefing-filter-pill--active-daily {
+  color: var(--ifm-color-primary);
+  background: var(--suat-daily-bg);
+  border-color: var(--suat-daily-border);
+}
+.briefing-filter-pill--active-weekly {
+  color: var(--suat-weekly-accent);
+  background: var(--suat-weekly-bg);
+  border-color: var(--suat-weekly-border);
+}
+.briefing-sidebar-group {
+  margin-bottom: 1.15rem;
+}
+.briefing-sidebar-group-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.1rem 0.5rem;
+  border-radius: 6px;
+  margin-bottom: 0.5rem;
+}
+.briefing-sidebar-group-heading--weekly {
+  color: var(--suat-weekly-accent);
+  background: var(--suat-weekly-bg);
+}
+.briefing-sidebar-group-heading--daily {
+  color: var(--ifm-color-primary);
+  background: var(--suat-daily-bg);
+}
+.briefing-sidebar-list {
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+.briefing-sidebar-item {
+  margin-bottom: 0.45rem;
+}
+.briefing-sidebar-link {
+  display: block;
+  padding: 0.25rem 0.45rem;
+  border-radius: 6px;
+  color: var(--ifm-color-emphasis-700);
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.briefing-sidebar-link:hover {
+  text-decoration: none;
+  color: var(--ifm-font-color-base);
+  background: var(--suat-callout-bg);
+}
+.briefing-sidebar-link--active-weekly {
+  color: var(--suat-weekly-accent) !important;
+  background: var(--suat-weekly-bg);
+  font-weight: 600;
+}
+.briefing-sidebar-link--active-daily {
+  color: var(--ifm-color-primary) !important;
+  background: var(--suat-daily-bg);
+  font-weight: 600;
+}
+
+/* 周报卡片整体视觉呼应：左蓝边 + 克制深灰标题（悬停变蓝），避免蓝紫撞色 */
+.blog-list-page article:has(.briefing-type-badge--weekly) {
+  border-left: 3px solid var(--suat-weekly-accent);
+}
+.blog-list-page article:has(.briefing-type-badge--weekly) header h2 a {
+  color: var(--ifm-font-color-base);
+}
+.blog-list-page article:has(.briefing-type-badge--weekly) header h2 a:hover,
+.blog-list-page article:has(.briefing-type-badge--weekly) footer a[aria-label] {
+  color: var(--suat-weekly-accent);
+}
+.blog-list-page article:has(.briefing-type-badge--daily) header h2 a {
+  color: var(--ifm-font-color-base);
+}
+.blog-list-page article:has(.briefing-type-badge--daily) header h2 a:hover {
+  color: var(--ifm-color-primary);
+}
+
 /* 收敛简报列表页与详情页大标题字号，避免多行巨字压迫感 */
 .blog-list-page article header h2 {
   font-size: 1.42rem;
@@ -246,6 +414,13 @@ html[data-theme='dark'] .theme-admonition-info {
 .briefing-glance-source {
   color: var(--ifm-color-emphasis-700);
   font-size: 0.9rem;
+}
+
+.briefing-glance--weekly {
+  border-left-color: var(--suat-weekly-accent);
+}
+.briefing-glance--weekly .briefing-glance-title {
+  color: var(--suat-weekly-accent);
 }
 
 .briefing-meta {

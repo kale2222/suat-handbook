@@ -99,13 +99,57 @@
   margin-bottom: 0.45rem;
 }
 
+.sectionActions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.sectionQuickLink {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ifm-color-emphasis-700);
+  background: var(--ifm-card-background-color);
+  border: 1px solid var(--suat-hairline);
+  padding: 0.18rem 0.6rem;
+  border-radius: 999px;
+  text-decoration: none;
+}
+
+.sectionQuickLink:hover {
+  text-decoration: none;
+  color: var(--ifm-font-color-base);
+  border-color: var(--ifm-color-emphasis-400);
+}
+
+.briefingCardWeekly {
+  border-left: 3px solid var(--suat-weekly-accent);
+}
+
+.briefingKind {
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.12rem 0.52rem;
+  border-radius: 999px;
+}
+
+.briefingKindDaily {
+  color: var(--ifm-color-primary);
+  background: var(--suat-daily-bg);
+  border: 1px solid var(--suat-daily-border);
+}
+
+.briefingKindWeekly {
+  color: var(--suat-weekly-accent);
+  background: var(--suat-weekly-bg);
+  border: 1px solid var(--suat-weekly-border);
+}
+
 .briefingDate {
   font-size: 0.82rem;
   font-weight: 600;
-  color: var(--ifm-color-primary);
-  background: var(--suat-active-bg);
-  padding: 0.12rem 0.5rem;
-  border-radius: 999px;
+  color: var(--ifm-color-emphasis-700);
 }
 
 .briefingTags {

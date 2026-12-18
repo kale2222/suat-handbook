@@ -1,3 +1,8 @@
+日报:
+  label: 日报
+  permalink: /daily
+  description: 每日 22:30 自动汇总的深理工当天公众号通知、活动预告与科研进展
+
 周报:
   label: 周报
   permalink: /weekly

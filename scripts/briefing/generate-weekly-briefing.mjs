@@ -378,7 +378,7 @@ function renderWeeklyMarkdown(startDate, endDate, weekLabel, digest, validUrls) 
     `description: "${escapeYamlString(description)}"`,
     "---",
     "",
-    `<div className="briefing-glance">`,
+    `<div className="briefing-glance briefing-glance--weekly">`,
     `<p className="briefing-glance-title">本周速览（${shortRange}）</p>`,
     `<ul>`,
   ];

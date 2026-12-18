@@ -904,7 +904,10 @@ function renderDailyBriefingMarkdown(date, digest, validUrls, docsMap) {
 
   if (sanitizedItems.length === 0) return { markdown: "", items: [], affectedDocs: [] };
 
-  const allTags = [...new Set(sanitizedItems.flatMap((i) => i.tags))];
+  const allTags = [
+    "日报",
+    ...new Set(sanitizedItems.flatMap((i) => i.tags).filter((t) => t !== "日报")),
+  ];
   const headlineKeywords = String(
     digest.headline_keywords || sanitizedItems[0].quickLabel
   ).trim();

@@ -101,8 +101,8 @@ const config: Config = {
           routeBasePath: "briefing",
           blogTitle: "深理工简报",
           blogDescription:
-            "每日汇总深圳理工大学校园通知、活动预告、讲座资讯与规则变动",
-          blogSidebarTitle: "近期日报",
+            "每日日报与每周周报：汇总深圳理工大学校园通知、活动预告、讲座资讯与规则变动",
+          blogSidebarTitle: "近期简报",
           blogSidebarCount: 15,
           postsPerPage: 10,
           showReadingTime: false,

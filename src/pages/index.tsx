@@ -83,45 +83,76 @@ function RecentBriefingsSection() {
       <div className={styles.sectionHeader}>
         <div>
           <Heading as="h2" className={styles.sectionTitle}>
-            📰 深理工简报（每日动态）
+            📰 深理工简报（日报 · 周报）
           </Heading>
           <p className={styles.sectionSubtitle}>
-            提炼校园公众号每日通知、活动预告与截止提醒，30 秒速览重点
+            每晚 22:30 自动汇总校园日报，每周日 21:00 精选去重发布周报
           </p>
         </div>
-        <Link className={styles.sectionMore} to="/briefing">
-          全部日报 →
-        </Link>
+        <div className={styles.sectionActions}>
+          <Link className={styles.sectionQuickLink} to="/briefing/tags/daily">
+            日报
+          </Link>
+          <Link className={styles.sectionQuickLink} to="/briefing/tags/weekly">
+            周报
+          </Link>
+          <Link className={styles.sectionMore} to="/briefing">
+            全部简报 →
+          </Link>
+        </div>
       </div>
       <div className={styles.briefingList}>
-        {items.map((item) => (
-          <Link
-            key={item.permalink}
-            to={item.permalink}
-            className={styles.briefingCard}
-          >
-            <div className={styles.briefingMeta}>
-              {item.date && (
-                <time className={styles.briefingDate} dateTime={item.date}>
-                  {item.date}
-                </time>
+        {items.map((item) => {
+          const isWeekly =
+            /-w\d+\/?$/i.test(item.permalink) ||
+            item.title.includes("周报") ||
+            item.tags.includes("周报");
+          const secondaryTags = item.tags
+            .filter((t) => t !== "周报" && t !== "日报")
+            .slice(0, 3);
+
+          return (
+            <Link
+              key={item.permalink}
+              to={item.permalink}
+              className={clsx(
+                styles.briefingCard,
+                isWeekly && styles.briefingCardWeekly
               )}
-              <div className={styles.briefingTags}>
-                {item.tags.slice(0, 4).map((tag) => (
-                  <span key={tag} className={styles.briefingTag}>
-                    {tag}
-                  </span>
-                ))}
+            >
+              <div className={styles.briefingMeta}>
+                <span
+                  className={clsx(
+                    styles.briefingKind,
+                    isWeekly
+                      ? styles.briefingKindWeekly
+                      : styles.briefingKindDaily
+                  )}
+                >
+                  {isWeekly ? "周报" : "日报"}
+                </span>
+                {item.date && (
+                  <time className={styles.briefingDate} dateTime={item.date}>
+                    {item.date}
+                  </time>
+                )}
+                <div className={styles.briefingTags}>
+                  {secondaryTags.map((tag) => (
+                    <span key={tag} className={styles.briefingTag}>
+                      {tag}
+                    </span>
+                  ))}
+                </div>
               </div>
-            </div>
-            <Heading as="h3" className={styles.briefingTitle}>
-              {item.title}
-            </Heading>
-            {item.description && (
-              <p className={styles.briefingDesc}>{item.description}</p>
-            )}
-          </Link>
-        ))}
+              <Heading as="h3" className={styles.briefingTitle}>
+                {item.title}
+              </Heading>
+              {item.description && (
+                <p className={styles.briefingDesc}>{item.description}</p>
+              )}
+            </Link>
+          );
+        })}
       </div>
     </section>
   );
