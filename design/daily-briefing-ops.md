@@ -16,13 +16,17 @@
    - `.github/workflows/weekly-briefing.yml` 每周日北京时间 **21:00** 自动读取过去 7 天已生成的日报（不重新抓微信，零额外风险），去重并自动剔除已过期活动，汇总生成带 `周报` 标签的 `briefings/YYYY-MM-DD-weekly.md`（若本周有效条目不足 2 条则自动跳过）。
    - 若任意时段检测到微信读书 Cookie 失效，工作流会自动创建一个 `[简报提醒] 微信读书 Cookie 已失效，需要刷新` 的 GitHub Issue 提醒维护者续期。
 
-## 二、上线前一次性配置（仅需 1 个 Secret）
+## 二、配置或续期微信读书 Cookie（仅需 1 条命令）
 
-1. 在浏览器登录 `https://weread.qq.com/`，打开开发者工具（F12）→ Network → 找任意 `/api/mp/cover` 请求，复制 Request Headers 中的完整 `Cookie`。
-2. 打开 GitHub 仓库 → **Settings → Secrets and variables → Actions → New repository secret**：
-   - Name：`BRIEFING_WEREAD_COOKIE`
-   - Value：粘贴刚才复制的 `Cookie`
-3. 合并到 `main` 后，可在 Actions → **Daily SUAT Briefing** 手动点击 **Run workflow** 验证。
+在仓库根目录执行：
+
+```bash
+node scripts/briefing/sync-weread-cookie.mjs
+```
+
+浏览器会自动弹出微信读书授权二维码，手机微信扫一扫确认后，脚本会自动校验接口连通性并将 `BRIEFING_WEREAD_COOKIE` 直接写入 GitHub Secrets，无需手动打开开发者工具复制 Cookie。
+
+> 如需手动配置，也可登录 `https://weread.qq.com/` 后在开发者工具 Network 中复制完整 `Cookie`，填入 GitHub 仓库 **Settings → Secrets and variables → Actions → `BRIEFING_WEREAD_COOKIE`**。
 
 ## 三、如何新增固定公众号
 
