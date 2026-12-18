@@ -1,0 +1,100 @@
+name: Weekly SUAT Briefing
+
+on:
+  schedule:
+    # 每周日北京时间 21:00（UTC 13:00）汇总过去 7 天已生成的日报，自动剔除过期活动并发布周报
+    - cron: "0 13 * * 0"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "统计周期结束日期（YYYY-MM-DD，留空默认今天北京时间）"
+        required: false
+        default: ""
+      force:
+        description: "若本周周报已存在，是否强制覆盖重新生成"
+        type: boolean
+        default: false
+      dry_run:
+        description: "仅演练并打印结果，不提交也不发布"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  models: read
+
+concurrency:
+  group: weekly-suat-briefing
+  cancel-in-progress: false
+
+jobs:
+  generate-weekly:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Generate weekly briefing from recent daily briefings
+        id: generate
+        env:
+          BRIEFING_LLM_API_KEY: ${{ secrets.BRIEFING_LLM_API_KEY }}
+          BRIEFING_LLM_BASE_URL: ${{ secrets.BRIEFING_LLM_BASE_URL }}
+          BRIEFING_LLM_MODEL: ${{ secrets.BRIEFING_LLM_MODEL }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_DATE: ${{ inputs.date }}
+          INPUT_FORCE: ${{ inputs.force }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          ARGS="--output-meta /tmp/weekly-meta.json"
+          if [ -n "$INPUT_DATE" ]; then
+            ARGS="$ARGS --date $INPUT_DATE"
+          fi
+          if [ "$INPUT_FORCE" = "true" ]; then
+            ARGS="$ARGS --force"
+          fi
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+
+          node scripts/briefing/generate-weekly-briefing.mjs $ARGS
+
+          node -e '
+            const fs = require("fs");
+            const meta = JSON.parse(fs.readFileSync("/tmp/weekly-meta.json", "utf8"));
+            const out = process.env.GITHUB_OUTPUT;
+            fs.appendFileSync(out, `generated=${meta.generated}\n`);
+            fs.appendFileSync(out, `week_label=${meta.weekLabel || ""}\n`);
+            fs.appendFileSync(out, `file_path=${meta.filePath || ""}\n`);
+          '
+
+      - name: Install dependencies for build verification
+        if: steps.generate.outputs.generated == 'true' && inputs.dry_run != true
+        run: npm ci
+
+      - name: Verify production build before committing
+        if: steps.generate.outputs.generated == 'true' && inputs.dry_run != true
+        run: npm run build
+
+      - name: Commit and push weekly briefing
+        if: steps.generate.outputs.generated == 'true' && inputs.dry_run != true
+        env:
+          WEEK_LABEL: ${{ steps.generate.outputs.week_label }}
+          TARGET_FILE: ${{ steps.generate.outputs.file_path }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$TARGET_FILE"
+          if git diff --cached --quiet; then
+            echo "No weekly briefing changes to commit."
+            exit 0
+          fi
+          git commit -m "feat(briefing): 发布 ${WEEK_LABEL} 深理工周报"
+          git push

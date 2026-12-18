@@ -1,3 +1,8 @@
+周报:
+  label: 周报
+  permalink: /weekly
+  description: 每周日晚自动汇总的一周深理工重点通知、未截止待办与下周活动预告
+
 校园通知:
   label: 校园通知
   permalink: /notice
