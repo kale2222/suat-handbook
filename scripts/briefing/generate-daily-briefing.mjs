@@ -22,8 +22,11 @@ const SECTION_META = {
   notice: { heading: "## 📢 校园通知", shortTag: "通知" },
   activity: { heading: "## 🎯 活动与讲座", shortTag: "活动" },
   deadline: { heading: "## ⏰ 截止提醒", shortTag: "截止" },
-  campus: { heading: "## 🔬 科研与校园动态", shortTag: "动态" },
+  campus: { heading: "## 🏫 校园与书院动态", shortTag: "校园" },
+  research: { heading: "## 🔬 科研进展", shortTag: "科研" },
 };
+
+const SECTION_ORDER = ["notice", "activity", "deadline", "campus", "research"];
 
 const EMPTY_FIELD_RE = /^(原文未注明|未注明|暂无|无|不适用|不详|待定|none|null|n\/a|-)$/i;
 
@@ -731,11 +734,12 @@ async function summarizeWithLLM(date, articles, docsMap) {
 
   const systemPrompt = `你是「深理工简报」的校园编辑助手，负责将深圳理工大学相关微信公众号当天发布的推文，提炼为面向在校生、30 秒可读完的每日清爽简报。
 
-严格分类规则（4 个栏目严格互斥，严禁乱塞）：
+严格分类规则（5 个栏目严格互斥，按学生日常关心程度从高到低排序，严禁乱塞）：
 1. "notice"（📢 校园通知）：直接影响日常学习生活的官方通知（图书馆/宿舍/水电/快递/校车调整、教务选课/考试安排、政策变动等）。
 2. "activity"（🎯 活动与讲座）：学生可参与的线下或线上活动（学术讲座、工作坊、音乐会、书院活动、心理团辅、社团招新、比赛等）。
 3. "deadline"（⏰ 截止提醒）：**仅限原文明确写有截止日期**的报名、奖学金、选课、征集或申请事项；没有明确截止时间的严禁归入此栏！
-4. "campus"（🔬 科研与校园动态）：学院/课题组重磅论文成果、获奖喜报、校企合作、值得了解的书院或社团精选动态。论文发表、科研成果必须归入 "campus"，严禁归入 "activity"！
+4. "campus"（🏫 校园与书院动态）：值得了解的书院生活、社团实录、志愿实践、校园服务等非通知类精选动态。
+5. "research"（🔬 科研进展，固定展示在日报最底部）：学院/课题组发表的论文成果、科研突破、科研获奖喜报。论文发表与科研成果**必须归入 "research"**，严禁混入 "activity" 或 "campus"！
 
 内容与字段规范：
 1. 过滤无实用价值的纯会议通稿、领导视察、套话宣传。如果当天所有文章都没有学生关注价值，返回 {"skip_day": true, "items": []}。
@@ -872,7 +876,8 @@ function renderDailyBriefingMarkdown(date, digest, validUrls, docsMap) {
         notice: "校园通知",
         activity: "活动讲座",
         deadline: "截止提醒",
-        campus: "科研动态",
+        campus: "书院生活",
+        research: "科研动态",
       };
       const mainTag = ALLOWED_TAGS.has(item.tag)
         ? item.tag
@@ -923,11 +928,12 @@ function renderDailyBriefingMarkdown(date, digest, validUrls, docsMap) {
     `description: "${escapeYamlString(description)}"`,
     "---",
     "",
-    ":::info 今日速览",
+    `<div className="briefing-glance">`,
+    `<p className="briefing-glance-title">今日速览</p>`,
+    `<ul>`,
   ];
 
-  const sectionOrder = ["notice", "activity", "deadline", "campus"];
-  const orderedItems = sectionOrder.flatMap((key) =>
+  const orderedItems = SECTION_ORDER.flatMap((key) =>
     sanitizedItems.filter((i) => i.section === key)
   );
 
@@ -936,13 +942,13 @@ function renderDailyBriefingMarkdown(date, digest, validUrls, docsMap) {
     const timeHint = item.timeOrDeadline ? `（${item.timeOrDeadline}）` : "";
     const shortSource = item.sourceName.replace(/^深圳理工大学(?!$)/, "");
     lines.push(
-      `- **【${shortTag}】** ${item.quickLabel}${timeHint} · ${shortSource}`
+      `<li><span className="briefing-glance-tag">【${shortTag}】</span>${escapeHtmlAttr(item.quickLabel)}${escapeHtmlAttr(timeHint)} <span className="briefing-glance-source">· ${escapeHtmlAttr(shortSource)}</span></li>`
     );
   }
 
-  lines.push(":::", "", "<!-- truncate -->", "");
+  lines.push(`</ul>`, `</div>`, "", "<!-- truncate -->", "");
 
-  for (const sectionKey of sectionOrder) {
+  for (const sectionKey of SECTION_ORDER) {
     const group = sanitizedItems.filter((i) => i.section === sectionKey);
     if (group.length === 0) continue;
     lines.push(SECTION_META[sectionKey].heading, "");
