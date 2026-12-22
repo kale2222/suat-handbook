@@ -54,7 +54,7 @@ jobs:
           INPUT_FORCE: ${{ inputs.force }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          ARGS="--output-meta /tmp/weekly-meta.json"
+          ARGS="--output-meta /tmp/weekly-meta.json --output-share /tmp/weekly-share.txt"
           if [ -n "$INPUT_DATE" ]; then
             ARGS="$ARGS --date $INPUT_DATE"
           elif [ "$EVENT_NAME" = "schedule" ]; then
@@ -85,6 +85,24 @@ jobs:
             fs.appendFileSync(out, `file_path=${meta.filePath || ""}\n`);
           '
 
+      - name: Write WeChat share copy to job summary
+        if: steps.generate.outcome == 'success'
+        run: |
+          if [ -s /tmp/weekly-share.txt ]; then
+            node -e '
+              const fs = require("fs");
+              const text = fs.readFileSync("/tmp/weekly-share.txt", "utf8").trim();
+              if (!text) process.exit(0);
+              const fence = text.includes("```") ? "~~~~" : "```";
+              fs.appendFileSync(
+                process.env.GITHUB_STEP_SUMMARY,
+                `\n## 📱 30 秒微信群速览文案（可直接复制转发）\n\n${fence}text\n${text}\n${fence}\n`
+              );
+            '
+          else
+            echo "No weekly share copy generated for this run."
+          fi
+
       - name: Install dependencies for build verification
         if: steps.generate.outputs.generated == 'true' && inputs.dry_run != true
         run: npm ci
@@ -108,3 +126,56 @@ jobs:
           fi
           git commit -m "feat(briefing): 发布 ${WEEK_LABEL} 深理工周报"
           git push
+
+      - name: Send optional webhook alert on failure
+        if: always() && job.status == 'failure'
+        env:
+          BRIEFING_ALERT_WEBHOOK: ${{ secrets.BRIEFING_ALERT_WEBHOOK }}
+          WEEK_LABEL: ${{ steps.generate.outputs.week_label }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$BRIEFING_ALERT_WEBHOOK" ]; then
+            echo "BRIEFING_ALERT_WEBHOOK not configured; skipping webhook alert."
+            exit 0
+          fi
+          node -e '
+            (async () => {
+              const webhook = process.env.BRIEFING_ALERT_WEBHOOK.trim();
+              const text = [
+                `[SUAT 手册周报告警] 周期：${process.env.WEEK_LABEL || "本周"}`,
+                "原因：Weekly SUAT Briefing 工作流执行失败",
+                `运行详情：${process.env.RUN_URL}`,
+              ].join("\n");
+
+              let hostname = "";
+              try {
+                hostname = new URL(webhook).hostname.toLowerCase();
+              } catch {
+                console.warn("Invalid BRIEFING_ALERT_WEBHOOK URL; skipping.");
+                return;
+              }
+
+              let payload;
+              if (hostname === "feishu.cn" || hostname.endsWith(".feishu.cn") || hostname === "larksuite.com" || hostname.endsWith(".larksuite.com")) {
+                payload = { msg_type: "text", content: { text } };
+              } else if (hostname === "qyapi.weixin.qq.com") {
+                payload = { msgtype: "text", text: { content: text } };
+              } else {
+                payload = { text };
+              }
+
+              const res = await fetch(webhook, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+                signal: AbortSignal.timeout(15000),
+              });
+              if (!res.ok) {
+                console.warn(`Webhook alert returned HTTP ${res.status}`);
+              } else {
+                console.log(`Webhook alert sent successfully (HTTP ${res.status}).`);
+              }
+            })().catch((err) => {
+              console.warn("Webhook alert failed:", err instanceof Error ? err.message : String(err));
+            });
+          '

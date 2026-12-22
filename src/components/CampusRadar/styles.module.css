@@ -1,0 +1,209 @@
+.section {
+  padding: 2rem 0 0;
+}
+
+.card {
+  background: var(--ifm-card-background-color);
+  border: 1px solid var(--suat-hairline);
+  border-left: 3px solid var(--ifm-color-primary);
+  border-radius: var(--ifm-card-border-radius);
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1.25rem;
+  border-bottom: 1px solid var(--suat-hairline);
+  background: var(--suat-callout-bg);
+}
+
+.title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--ifm-font-color-base);
+  line-height: 1.4;
+}
+
+.count {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ifm-color-emphasis-700);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.listItem + .listItem {
+  border-top: 1px solid var(--suat-hairline);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.72rem 1.25rem;
+  text-decoration: none;
+  color: var(--ifm-font-color-base);
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.row:hover {
+  text-decoration: none;
+  color: var(--ifm-font-color-base);
+  background: var(--suat-callout-bg);
+}
+
+.row:hover .itemTitle {
+  color: var(--ifm-color-primary);
+}
+
+.row:hover .arrow {
+  color: var(--ifm-color-primary);
+  transform: translateX(2px);
+}
+
+.badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.badgeDeadline {
+  color: #b42318;
+  background: rgba(217, 45, 32, 0.08);
+  border: 1px solid rgba(217, 45, 32, 0.24);
+}
+
+.badgeNotice {
+  color: var(--ifm-color-primary);
+  background: var(--suat-daily-bg);
+  border: 1px solid var(--suat-daily-border);
+}
+
+.badgeActivity {
+  color: #0f766e;
+  background: rgba(15, 118, 110, 0.08);
+  border: 1px solid rgba(15, 118, 110, 0.24);
+}
+
+:global(html[data-theme="dark"]) .badgeDeadline {
+  color: #ff7b72;
+  background: rgba(248, 81, 73, 0.14);
+  border-color: rgba(248, 81, 73, 0.34);
+}
+
+:global(html[data-theme="dark"]) .badgeActivity {
+  color: #5eead4;
+  background: rgba(45, 212, 191, 0.12);
+  border-color: rgba(45, 212, 191, 0.3);
+}
+
+.itemTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ifm-font-color-base);
+  transition: color 0.14s ease;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.8rem;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.time {
+  padding: 0.08rem 0.48rem;
+  border-radius: 6px;
+  background: var(--suat-callout-bg);
+  border: 1px solid var(--suat-hairline);
+  color: var(--ifm-color-emphasis-700);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.timeDeadline {
+  color: #b42318;
+  border-color: rgba(217, 45, 32, 0.22);
+  background: rgba(217, 45, 32, 0.06);
+}
+
+:global(html[data-theme="dark"]) .timeDeadline {
+  color: #ff7b72;
+  border-color: rgba(248, 81, 73, 0.3);
+  background: rgba(248, 81, 73, 0.12);
+}
+
+.source {
+  max-width: 10rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arrow {
+  color: var(--ifm-color-emphasis-700);
+  font-weight: 600;
+  transition: transform 0.14s ease, color 0.14s ease;
+}
+
+@media screen and (max-width: 768px) {
+  .header {
+    padding: 0.75rem 1rem;
+  }
+
+  .row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    row-gap: 0.4rem;
+    column-gap: 0.5rem;
+    padding: 0.75rem 1rem;
+  }
+
+  .itemTitle {
+    flex: 1 1 calc(100% - 5.5rem);
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .meta {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.55rem;
+    padding-left: 0;
+  }
+
+  .source {
+    max-width: none;
+    white-space: normal;
+  }
+
+  .arrow {
+    margin-left: auto;
+  }
+}

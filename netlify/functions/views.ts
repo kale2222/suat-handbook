@@ -13,6 +13,11 @@ export const BASE_SITE_PV = 15500;
 
 const MAX_RETRIES = 5;
 const MAX_PATH_LENGTH = 240;
+export const MAX_TRACKED_PAGES = 1000;
+const DEFAULT_POPULAR_LIMIT = 5;
+const MAX_POPULAR_LIMIT = 20;
+const ALLOWED_PROD_ORIGINS = new Set(["https://suat-handbook.netlify.app"]);
+const POPULAR_EXCLUDED_PATHS = new Set(["/docs", "/docs/深理工手册"]);
 const STATIC_ASSET_RE =
   /\.(?:png|jpe?g|gif|webp|avif|svg|ico|css|js|mjs|cjs|json|xml|txt|map|woff2?|ttf|eot|pdf|zip)$/i;
 const BOT_UA_RE =
@@ -31,6 +36,11 @@ export type ViewsSnapshot = {
   pagePv: number;
   path: string;
   updatedAt: string;
+};
+
+export type PopularPage = {
+  path: string;
+  views: number;
 };
 
 function emptyCounters(): CountersBlob {
@@ -70,6 +80,43 @@ function sanitizeBlob(raw: unknown): CountersBlob {
   };
 }
 
+export function isAllowedWriteOrigin(req: Request): boolean {
+  const originHeader = req.headers.get("origin")?.trim() || "";
+  const refererHeader = req.headers.get("referer")?.trim() || "";
+  const candidate = originHeader || refererHeader;
+  if (!candidate) return false;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    return false;
+  }
+
+  if (ALLOWED_PROD_ORIGINS.has(parsed.origin)) {
+    return true;
+  }
+
+  if (
+    parsed.protocol === "http:" &&
+    (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+function isAllowedTrackedPath(pathname: string): boolean {
+  return (
+    pathname === "/" ||
+    pathname === "/docs" ||
+    pathname.startsWith("/docs/") ||
+    pathname === "/briefing" ||
+    pathname.startsWith("/briefing/")
+  );
+}
+
 export function normalizePath(input: unknown): string | null {
   if (typeof input !== "string") return null;
   const trimmed = input.trim();
@@ -99,8 +146,32 @@ export function normalizePath(input: unknown): string | null {
   if (pathname.startsWith("/.netlify/")) return null;
   if (STATIC_ASSET_RE.test(pathname)) return null;
   if (/[\x00-\x1f\x7f<>]/.test(pathname)) return null;
+  if (pathname.split("/").includes("..")) return null;
+  if (!isAllowedTrackedPath(pathname)) return null;
 
   return pathname;
+}
+
+function getPopularPages(
+  data: CountersBlob,
+  limitParam: string | null
+): PopularPage[] {
+  const parsed = Number.parseInt(limitParam || "", 10);
+  const limit =
+    Number.isFinite(parsed) && parsed > 0
+      ? Math.min(parsed, MAX_POPULAR_LIMIT)
+      : DEFAULT_POPULAR_LIMIT;
+
+  return Object.entries(data.pages)
+    .filter(
+      ([path, views]) =>
+        views > 0 &&
+        path.startsWith("/docs/") &&
+        !POPULAR_EXCLUDED_PATHS.has(path)
+    )
+    .map(([path, views]) => ({ path, views }))
+    .sort((a, b) => b.views - a.views || a.path.localeCompare(b.path, "zh-Hans"))
+    .slice(0, limit);
 }
 
 function isBotRequest(req: Request): boolean {
@@ -158,7 +229,9 @@ function renderHtmlReport(data: CountersBlob): string {
               ? "首页"
               : "其他";
             const safePath = escapeHtml(row.path);
-            const href = escapeHtml(encodeURI(row.path));
+            const href = row.path.startsWith("/")
+              ? escapeHtml(encodeURI(row.path))
+              : "#";
             return `<tr>
               <td class="num">${index + 1}</td>
               <td><span class="tag">${category}</span></td>
@@ -249,13 +322,22 @@ async function incrementCounters(
   for (let attempt = 0; attempt < MAX_RETRIES; attempt += 1) {
     const entry = await store.getWithMetadata(BLOB_KEY, { type: "json" });
     const current = sanitizeBlob(entry?.data);
+    const hasExistingKey = Object.prototype.hasOwnProperty.call(
+      current.pages,
+      path
+    );
+    const canTrackPage =
+      hasExistingKey || Object.keys(current.pages).length < MAX_TRACKED_PAGES;
+    const nextPages = canTrackPage
+      ? {
+          ...current.pages,
+          [path]: (current.pages[path] ?? 0) + 1,
+        }
+      : { ...current.pages };
     const next: CountersBlob = {
       siteUv: current.siteUv + (newVisitor ? 1 : 0),
       sitePv: current.sitePv + 1,
-      pages: {
-        ...current.pages,
-        [path]: (current.pages[path] ?? 0) + 1,
-      },
+      pages: nextPages,
       updatedAt: new Date().toISOString(),
     };
     lastData = next;
@@ -315,11 +397,22 @@ export default async function handler(req: Request): Promise<Response> {
         });
       }
 
+      if (url.searchParams.get("popular") === "1") {
+        return jsonResponse({
+          pages: getPopularPages(data, url.searchParams.get("limit")),
+          updatedAt: data.updatedAt,
+        });
+      }
+
       const path = normalizePath(url.searchParams.get("path") || "/") || "/";
       return jsonResponse(toPublicSnapshot(data, path));
     }
 
     if (req.method === "POST") {
+      if (!isAllowedWriteOrigin(req)) {
+        return jsonResponse({ error: "Forbidden origin" }, 403);
+      }
+
       let body: Record<string, unknown> = {};
       try {
         body = (await req.json()) as Record<string, unknown>;

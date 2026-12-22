@@ -5,6 +5,8 @@ import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import { usePluginData } from "@docusaurus/useGlobalData";
 import Layout from "@theme/Layout";
 import Heading from "@theme/Heading";
+import CampusRadar from "../components/CampusRadar";
+import PopularDocs from "../components/PopularDocs";
 import VisitorCounters from "../components/VisitorCounters";
 import type { RecentBriefingsData } from "../plugins/recent-briefings";
 
@@ -96,6 +98,17 @@ function RecentBriefingsSection() {
           <Link className={styles.sectionQuickLink} to="/briefing/tags/weekly">
             周报
           </Link>
+          <a
+            className={clsx(
+              styles.sectionQuickLink,
+              styles.sectionContributeLink
+            )}
+            href="https://github.com/kale2222/suat-handbook/issues/new?template=briefing-tip.yml"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            + 投稿线索
+          </a>
           <Link className={styles.sectionMore} to="/briefing">
             全部简报 →
           </Link>
@@ -164,6 +177,7 @@ export default function Home(): ReactNode {
     <Layout title="深理工简报与常青手册" description={siteConfig.tagline}>
       <HomepageHeader />
       <main>
+        <CampusRadar />
         <RecentBriefingsSection />
         <section className={clsx("container", styles.section)}>
           <div className={styles.sectionHeader}>
@@ -179,6 +193,7 @@ export default function Home(): ReactNode {
               手册目录 →
             </Link>
           </div>
+          <PopularDocs />
           <div className="row">
             {categories.map(({ title, description, to, color }) => (
               <div key={title} className={clsx("col col--3", styles.cardCol)}>

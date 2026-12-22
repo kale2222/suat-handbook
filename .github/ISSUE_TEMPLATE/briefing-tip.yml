@@ -1,0 +1,32 @@
+name: 投稿校园活动 / 补充手册内容
+description: 提交校园活动通知线索、补充或纠错常青手册，或反馈你想查但没找到的内容
+title: "[投稿] "
+body:
+  - type: dropdown
+    id: tip_type
+    attributes:
+      label: 类型
+      options:
+        - 校园活动 / 通知线索
+        - 补充或纠错常青手册
+        - 想查但没找到的内容
+    validations:
+      required: true
+
+  - type: textarea
+    id: summary_or_link
+    attributes:
+      label: 简述或公众号链接
+      description: 贴一个公众号链接，或者用一两句话说明情况即可。
+      placeholder: 例如：https://mp.weixin.qq.com/s/... 或 某项办事流程/页面内容已更新
+    validations:
+      required: true
+
+  - type: input
+    id: time_or_location
+    attributes:
+      label: 时间 / 地点（选填）
+      description: 如果是校园活动、讲座或有截止时间的通知，欢迎补充时间与地点。
+      placeholder: 例如：本周五 19:00 · 图书馆报告厅（或报名截止 12 月 30 日）
+    validations:
+      required: false

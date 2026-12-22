@@ -2,81 +2,34 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  addDays,
+  cleanOptionalField,
+  decodeEntities,
+  extractJsonObject,
+  fetchWithTimeout,
+  getBeijingDateString,
+  getIsoWeekLabel,
+  normalizeDateOrNull,
+} from "./lib/utils.mjs";
+import { renderWeeklyMarkdown } from "./lib/render.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
-const BRIEFINGS_DIR = path.join(REPO_ROOT, "briefings");
+const DEFAULT_BRIEFINGS_DIR = path.join(REPO_ROOT, "briefings");
+const DEFAULT_DATA_DIR = path.join(REPO_ROOT, "data", "briefings");
 
-const ALLOWED_TAGS = new Set([
-  "周报",
-  "校园通知",
-  "活动讲座",
-  "截止提醒",
-  "科研动态",
-  "书院生活",
-  "规则变动",
-]);
-
-const WEEKLY_SECTIONS = {
-  upcoming_deadlines: { heading: "## ⏰ 下周待办与未截止提醒", shortTag: "待办" },
-  active_notices: { heading: "## 📢 本周生效中的重要通知", shortTag: "通知" },
-  upcoming_activities: { heading: "## 🎯 下周活动与讲座预告", shortTag: "活动" },
-  campus_research: { heading: "## 🏫 本周校园与科研速览", shortTag: "速览" },
-};
-
-const WEEKLY_SECTION_ORDER = [
-  "upcoming_deadlines",
-  "active_notices",
-  "upcoming_activities",
-  "campus_research",
-];
-
-const EMPTY_FIELD_RE = /^(原文未注明|未注明|暂无|无|不适用|不详|待定|none|null|n\/a|-)$/i;
-
-function getBeijingDateString(dateInput) {
-  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
-  if (Number.isNaN(d.getTime())) return "";
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(d);
-}
-
-function addDays(dateStr, deltaDays) {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
-  const yy = dt.getUTCFullYear();
-  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(dt.getUTCDate()).padStart(2, "0");
-  return `${yy}-${mm}-${dd}`;
-}
-
-function getIsoWeekLabel(dateStr) {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  const dayNum = dt.getUTCDay() || 7;
-  dt.setUTCDate(dt.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
-  const weekNo = Math.ceil(((dt - yearStart) / 86400000 + 1) / 7);
-  return `${dt.getUTCFullYear()}-W${String(weekNo).padStart(2, "0")}`;
-}
-
-function formatShortRange(startDate, endDate) {
-  const [, sm, sd] = startDate.split("-");
-  const [, em, ed] = endDate.split("-");
-  return `${sm}.${sd}–${em}.${ed}`;
-}
-
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const args = {
     date: getBeijingDateString(new Date()),
     days: 7,
+    briefingsDir: DEFAULT_BRIEFINGS_DIR,
+    dataDir: DEFAULT_DATA_DIR,
     dryRun: false,
     force: false,
     noLlm: false,
     outputMeta: "",
+    outputShare: "",
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -85,6 +38,10 @@ function parseArgs(argv) {
       args.date = argv[++i];
     } else if (arg === "--days" && argv[i + 1]) {
       args.days = Math.max(1, Math.min(14, Number(argv[++i]) || 7));
+    } else if (arg === "--briefings-dir" && argv[i + 1]) {
+      args.briefingsDir = path.resolve(REPO_ROOT, argv[++i]);
+    } else if (arg === "--data-dir" && argv[i + 1]) {
+      args.dataDir = path.resolve(REPO_ROOT, argv[++i]);
     } else if (arg === "--dry-run") {
       args.dryRun = true;
     } else if (arg === "--force") {
@@ -93,6 +50,8 @@ function parseArgs(argv) {
       args.noLlm = true;
     } else if (arg === "--output-meta" && argv[i + 1]) {
       args.outputMeta = argv[++i];
+    } else if (arg === "--output-share" && argv[i + 1]) {
+      args.outputShare = argv[++i];
     }
   }
 
@@ -102,86 +61,260 @@ function parseArgs(argv) {
   return args;
 }
 
-function cleanOptionalField(value) {
-  if (value === null || value === undefined) return "";
-  const trimmed = String(value).replace(/\r?\n/g, " ").trim();
-  if (!trimmed || EMPTY_FIELD_RE.test(trimmed)) return "";
-  return trimmed;
+function inferSectionFromHeading(headingLine) {
+  if (!headingLine) return "campus";
+  if (/校园通知|📢/.test(headingLine)) return "notice";
+  if (/活动与讲座|🎯/.test(headingLine)) return "activity";
+  if (/截止提醒|⏰/.test(headingLine)) return "deadline";
+  if (/科研进展|🔬/.test(headingLine)) return "research";
+  return "campus";
 }
 
-function escapeYamlString(str) {
-  return String(str || "")
-    .replace(/\\/g, "\\\\")
-    .replace(/"/g, '\\"')
-    .replace(/\r?\n/g, " ")
-    .trim();
-}
-
-function escapeHtmlAttr(str) {
-  return String(str || "")
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
-
-function extractUrlsFromMarkdown(content) {
-  const urls = new Set();
-  for (const m of content.matchAll(/https?:\/\/mp\.weixin\.qq\.com\/[^\s)"'<>]+/g)) {
-    urls.add(m[0]);
-  }
-  return urls;
-}
-
-function loadWeeklyDailyBriefings(startDate, endDate) {
-  if (!fs.existsSync(BRIEFINGS_DIR)) return [];
-  const entries = fs
-    .readdirSync(BRIEFINGS_DIR, { withFileTypes: true })
-    .filter((e) => e.isFile() && /^\d{4}-\d{2}-\d{2}\.md$/.test(e.name))
-    .map((e) => ({
-      date: e.name.slice(0, 10),
-      filePath: path.join(BRIEFINGS_DIR, e.name),
-    }))
-    .filter((e) => e.date >= startDate && e.date <= endDate)
-    .sort((a, b) => a.date.localeCompare(b.date));
-
-  return entries.map((entry) => {
-    const raw = fs.readFileSync(entry.filePath, "utf8");
-    const body = raw.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, "").trim();
-    const itemCount = (body.match(/^###\s+/gm) || []).length;
-    return {
-      date: entry.date,
-      fileName: path.basename(entry.filePath),
-      body,
-      itemCount,
-      urls: extractUrlsFromMarkdown(body),
-    };
-  });
-}
-
-async function fetchWithTimeout(url, options = {}, timeoutMs = 60000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...options, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
+function defaultTagForDailySection(section) {
+  switch (section) {
+    case "notice":
+      return "校园通知";
+    case "activity":
+      return "活动讲座";
+    case "deadline":
+      return "截止提醒";
+    case "research":
+      return "科研动态";
+    default:
+      return "书院生活";
   }
 }
 
-function extractJsonObject(raw) {
-  const trimmed = String(raw || "").trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenced ? fenced[1].trim() : trimmed;
-  const start = candidate.indexOf("{");
-  const end = candidate.lastIndexOf("}");
-  if (start < 0 || end <= start) {
-    throw new Error("LLM output did not contain a valid JSON object.");
+function parseLegacyMarkdownItems(date, rawMarkdown) {
+  const body = rawMarkdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, "").trim();
+  const items = [];
+  let currentSection = "campus";
+
+  // Walk h2 / h3 segments in order so each item inherits its parent ## section
+  const parts = body.split(/(?=^##\s+|^###\s+)/m);
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    if (/^##\s+/.test(trimmed)) {
+      currentSection = inferSectionFromHeading(trimmed.split(/\r?\n/)[0]);
+      continue;
+    }
+    if (!/^###\s+/.test(trimmed)) continue;
+
+    const title = decodeEntities(
+      trimmed.match(/^###\s+(.+)$/m)?.[1]?.trim() || ""
+    );
+    const url =
+      trimmed.match(/https?:\/\/mp\.weixin\.qq\.com\/[^\s)"'<>]+/)?.[0] ||
+      trimmed.match(/href=["'](https?:\/\/[^"']+)["']/)?.[1] ||
+      "";
+    if (!title || !url) continue;
+
+    const paraLine = decodeEntities(
+      trimmed
+        .split(/\r?\n/)
+        .slice(1)
+        .map((l) => l.trim())
+        .find(
+          (l) =>
+            l && !l.startsWith("<") && !l.startsWith(":::") && !l.startsWith("#")
+        ) || title
+    );
+
+    const timeOrDeadline = cleanOptionalField(
+      decodeEntities(
+        trimmed.match(/<strong>时间<\/strong>：([^<]+)<\/span>/)?.[1] || ""
+      )
+    );
+    const locationOrMethod = cleanOptionalField(
+      decodeEntities(
+        trimmed.match(/<strong>地点<\/strong>：([^<]+)<\/span>/)?.[1] || ""
+      )
+    );
+    const audience = cleanOptionalField(
+      decodeEntities(
+        trimmed.match(/<strong>面向<\/strong>：([^<]+)<\/span>/)?.[1] || ""
+      )
+    );
+    const sourceName =
+      decodeEntities(trimmed.match(/来源：([^·<]+)/)?.[1]?.trim() || "") ||
+      "校园公众号";
+
+    items.push({
+      section: currentSection,
+      tag: defaultTagForDailySection(currentSection),
+      extraTags: [],
+      title,
+      quickLabel: title.slice(0, 24),
+      coreContent: paraLine.slice(0, 240),
+      audience,
+      timeOrDeadline,
+      expiresAt: normalizeDateOrNull(timeOrDeadline),
+      locationOrMethod,
+      sourceName,
+      publishedDate: date,
+      sourceUrl: url,
+    });
   }
-  return JSON.parse(candidate.slice(start, end + 1));
+
+  return items;
 }
 
-async function summarizeWeeklyWithLLM(startDate, endDate, weekLabel, dailyBriefings) {
+function normalizeUrlKey(url) {
+  return String(url || "").trim().split("#")[0];
+}
+
+/**
+ * Loads structured briefing items in [startDate, endDate] by reading SSOT
+ * `data/briefings/YYYY-MM-DD.json` FIRST (including `publishedDaily: false`
+ * research-only days), and falling back to legacy `briefings/YYYY-MM-DD.md`
+ * for any dates without JSON. Deduplicates items across days by URL.
+ */
+export function loadWeeklySources(
+  startDate,
+  endDate,
+  {
+    dataDir = DEFAULT_DATA_DIR,
+    briefingsDir = DEFAULT_BRIEFINGS_DIR,
+  } = {}
+) {
+  const dayRecords = [];
+  const coveredDates = new Set();
+  let jsonDayCount = 0;
+  let markdownDayCount = 0;
+
+  // 1) Preferred SSOT JSON files (including publishedDaily: false)
+  if (dataDir && fs.existsSync(dataDir)) {
+    const jsonEntries = fs
+      .readdirSync(dataDir, { withFileTypes: true })
+      .filter((e) => e.isFile() && /^\d{4}-\d{2}-\d{2}\.json$/.test(e.name))
+      .map((e) => ({
+        date: e.name.slice(0, 10),
+        filePath: path.join(dataDir, e.name),
+      }))
+      .filter((e) => e.date >= startDate && e.date <= endDate)
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    for (const entry of jsonEntries) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(entry.filePath, "utf8"));
+        const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
+        const normalizedItems = rawItems
+          .filter((item) => item && item.title && (item.sourceUrl || item.source_url))
+          .map((item) => ({
+            section: String(item.section || "campus").trim(),
+            tag: String(item.tag || defaultTagForDailySection(item.section)).trim(),
+            extraTags: Array.isArray(item.extraTags) ? item.extraTags : [],
+            title: String(item.title).trim(),
+            quickLabel: String(item.quickLabel || item.quick_label || item.title).trim(),
+            coreContent: String(item.coreContent || item.core_content || item.title).trim(),
+            audience: cleanOptionalField(item.audience),
+            timeOrDeadline: cleanOptionalField(
+              item.timeOrDeadline ?? item.time_or_deadline
+            ),
+            expiresAt: normalizeDateOrNull(item.expiresAt ?? item.expires_at),
+            locationOrMethod: cleanOptionalField(
+              item.locationOrMethod ?? item.location_or_method
+            ),
+            sourceName: String(
+              item.sourceName || item.source_name || "校园公众号"
+            ).trim(),
+            publishedDate: String(
+              item.publishedDate || item.published_date || entry.date
+            ).trim(),
+            sourceUrl: String(item.sourceUrl || item.source_url).trim(),
+          }));
+
+        coveredDates.add(entry.date);
+        jsonDayCount += 1;
+        dayRecords.push({
+          date: entry.date,
+          sourceType: "json",
+          publishedDaily: parsed.publishedDaily !== false,
+          summary: String(parsed.summary || "").trim(),
+          items: normalizedItems,
+        });
+      } catch (err) {
+        console.warn(
+          `[warn] Failed to parse SSOT JSON ${entry.filePath}: ${err.message}`
+        );
+      }
+    }
+  }
+
+  // 2) Legacy markdown fallback for dates without JSON
+  if (briefingsDir && fs.existsSync(briefingsDir)) {
+    const mdEntries = fs
+      .readdirSync(briefingsDir, { withFileTypes: true })
+      .filter((e) => e.isFile() && /^\d{4}-\d{2}-\d{2}\.md$/.test(e.name))
+      .map((e) => ({
+        date: e.name.slice(0, 10),
+        filePath: path.join(briefingsDir, e.name),
+      }))
+      .filter(
+        (e) =>
+          e.date >= startDate &&
+          e.date <= endDate &&
+          !coveredDates.has(e.date)
+      )
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    for (const entry of mdEntries) {
+      const raw = fs.readFileSync(entry.filePath, "utf8");
+      const items = parseLegacyMarkdownItems(entry.date, raw);
+      coveredDates.add(entry.date);
+      markdownDayCount += 1;
+      dayRecords.push({
+        date: entry.date,
+        sourceType: "markdown",
+        publishedDaily: true,
+        summary: "",
+        items,
+      });
+    }
+  }
+
+  dayRecords.sort((a, b) => a.date.localeCompare(b.date));
+
+  // Deduplicate items by normalized URL across all days
+  const byUrl = new Map();
+  const validUrls = new Set();
+  for (const day of dayRecords) {
+    for (const item of day.items) {
+      const key = normalizeUrlKey(item.sourceUrl);
+      if (!key) continue;
+      validUrls.add(item.sourceUrl);
+
+      const prev = byUrl.get(key);
+      if (!prev) {
+        byUrl.set(key, item);
+      } else {
+        const preferNew =
+          item.publishedDate > prev.publishedDate ||
+          (item.publishedDate === prev.publishedDate &&
+            item.coreContent.length > prev.coreContent.length);
+        if (preferNew) {
+          byUrl.set(key, item);
+        }
+      }
+    }
+  }
+
+  return {
+    days: dayRecords,
+    items: [...byUrl.values()],
+    validUrls,
+    jsonDayCount,
+    markdownDayCount,
+  };
+}
+
+async function summarizeWeeklyWithLLM(
+  startDate,
+  endDate,
+  weekLabel,
+  weeklySources
+) {
   const apiKey = (process.env.BRIEFING_LLM_API_KEY || "").trim();
   if (!apiKey) {
     throw new Error(
@@ -194,10 +327,10 @@ async function summarizeWeeklyWithLLM(startDate, endDate, weekLabel, dailyBriefi
   ).replace(/\/+$/, "");
   const model = process.env.BRIEFING_LLM_MODEL || "deepseek-chat";
 
-  const systemPrompt = `你是「深理工周报」的校园主编，负责在周日晚把过去一周（${startDate} 至 ${endDate}，${weekLabel}）的「深理工简报」日报，提炼成一篇 1 分钟可读完的高价值校园周报。
+  const systemPrompt = `你是「深理工周报」的校园主编，负责在周日晚把过去一周（${startDate} 至 ${endDate}，${weekLabel}）收录的「深理工简报」结构化数据（含部分仅存档未单发日报的科研动态），提炼成一篇 1 分钟可读完的高价值校园周报。
 
 核心主编原则（周报不是日报的复制粘贴）：
-1. **自动剔除已过期活动**：今天是 ${endDate}。如果某个活动/讲座/报名截止时间明显早于 ${endDate} 且已经结束，**不要放进下周待办或活动预告**（除非本身是重大通知或值得留档的重大校园事件，否则直接跳过）。
+1. **自动剔除已过期活动**：今天是 ${endDate}。如果某个活动/讲座/报名截止时间（或 expiresAt）明显早于 ${endDate} 且已经结束，**不要放进下周待办或活动预告**（除非本身是重大通知或值得留档的重大校园事件，否则直接跳过）。
 2. **合并去重**：同一事件如果一周内多次出现，只保留最新最全的一条。
 3. **4 个严格互斥栏目（按学生下周行动优先级排序）**：
    - "upcoming_deadlines"（⏰ 下周待办与未截止提醒）：**仅限 ${endDate} 之后仍未截止**的报名、申请、选课、提交事项（必须有明确截止日期）。
@@ -205,7 +338,7 @@ async function summarizeWeeklyWithLLM(startDate, endDate, weekLabel, dailyBriefi
    - "upcoming_activities"（🎯 下周活动与讲座预告）：${endDate} 之后还能参加的讲座、音乐会、工作坊、团辅、书院活动。
    - "campus_research"（🏫 本周校园与科研速览，固定放最底）：本周值得一眼扫过的校园动态与科研进展，每条控制在 1 句话，科研论文排在该栏最后。
 4. **零废话与严禁编造**：
-   - source_url 必须原样使用输入日报中出现过的真实 URL，严禁编造或改写。
+   - source_url 必须原样使用输入数据中出现过的真实 URL，严禁编造或改写。
    - 没有时间、地点或人群的字段一律填 null，严禁输出"原文未注明"。
    - 如果汇总去重后本周有效内容不足 2 条，返回 {"skip_week": true, "items": []}。
 
@@ -231,9 +364,19 @@ async function summarizeWeeklyWithLLM(startDate, endDate, weekLabel, dailyBriefi
   ]
 }`;
 
-  const payload = dailyBriefings.map((b) => ({
-    date: b.date,
-    content: b.body.slice(0, 4500),
+  const payload = weeklySources.items.map((item) => ({
+    section: item.section,
+    tag: item.tag,
+    title: item.title,
+    quickLabel: item.quickLabel,
+    coreContent: item.coreContent,
+    timeOrDeadline: item.timeOrDeadline || null,
+    expiresAt: item.expiresAt || null,
+    locationOrMethod: item.locationOrMethod || null,
+    audience: item.audience || null,
+    sourceName: item.sourceName,
+    publishedDate: item.publishedDate,
+    sourceUrl: item.sourceUrl,
   }));
 
   const res = await fetchWithTimeout(
@@ -252,7 +395,7 @@ async function summarizeWeeklyWithLLM(startDate, endDate, weekLabel, dailyBriefi
           { role: "system", content: systemPrompt },
           {
             role: "user",
-            content: `统计周期：${startDate} 至 ${endDate}（${weekLabel}）\n以下为本周共 ${dailyBriefings.length} 篇日报原文：\n\n${JSON.stringify(payload, null, 2)}`,
+            content: `统计周期：${startDate} 至 ${endDate}（${weekLabel}）\n以下为本周来自 ${weeklySources.days.length} 天记录、去重后共 ${payload.length} 条校园简报条目：\n\n${JSON.stringify(payload, null, 2)}`,
           },
         ],
       }),
@@ -271,41 +414,39 @@ async function summarizeWeeklyWithLLM(startDate, endDate, weekLabel, dailyBriefi
   return extractJsonObject(content);
 }
 
-function buildOfflineWeeklyFallback(dailyBriefings) {
+export function buildOfflineWeeklyFallback(weeklySources, endDate = "") {
   const items = [];
-  const seenUrls = new Set();
 
-  for (const b of dailyBriefings) {
-    const blocks = b.body.split(/(?=^###\s+)/m).slice(1);
-    for (const block of blocks) {
-      const title = block.match(/^###\s+(.+)$/m)?.[1]?.trim() || "";
-      const url = block.match(/https?:\/\/mp\.weixin\.qq\.com\/[^\s)"'<>]+/)?.[0] || "";
-      if (!title || !url || seenUrls.has(url)) continue;
-      seenUrls.add(url);
+  for (const item of weeklySources.items || []) {
+    const isExpired = Boolean(endDate && item.expiresAt && item.expiresAt < endDate);
+    let weeklySection = "campus_research";
 
-      const paraLine =
-        block
-          .split(/\r?\n/)
-          .slice(1)
-          .map((l) => l.trim())
-          .find((l) => l && !l.startsWith("<") && !l.startsWith(":::") && !l.startsWith("#")) || title;
-      const sourceName =
-        block.match(/来源：([^·<]+)/)?.[1]?.trim() || "校园公众号";
-
-      items.push({
-        section: "campus_research",
-        tag: "校园通知",
-        title,
-        quick_label: title.slice(0, 24),
-        core_content: paraLine.slice(0, 140),
-        time_or_deadline: null,
-        location_or_method: null,
-        audience: null,
-        source_name: sourceName,
-        published_date: b.date,
-        source_url: url,
-      });
+    if (item.section === "deadline") {
+      if (isExpired) continue;
+      weeklySection = item.timeOrDeadline ? "upcoming_deadlines" : "active_notices";
+    } else if (item.section === "notice") {
+      if (isExpired) continue;
+      weeklySection = "active_notices";
+    } else if (item.section === "activity") {
+      if (isExpired) continue;
+      weeklySection = "upcoming_activities";
+    } else {
+      weeklySection = "campus_research";
     }
+
+    items.push({
+      section: weeklySection,
+      tag: item.tag || defaultTagForDailySection(item.section),
+      title: item.title,
+      quick_label: item.quickLabel || item.title.slice(0, 24),
+      core_content: item.coreContent || item.title,
+      time_or_deadline: item.timeOrDeadline || null,
+      location_or_method: item.locationOrMethod || null,
+      audience: item.audience || null,
+      source_name: item.sourceName || "校园公众号",
+      published_date: item.publishedDate || endDate,
+      source_url: item.sourceUrl,
+    });
   }
 
   return {
@@ -319,148 +460,18 @@ function buildOfflineWeeklyFallback(dailyBriefings) {
   };
 }
 
-function renderWeeklyMarkdown(startDate, endDate, weekLabel, digest, validUrls) {
-  const sanitized = (digest.items || [])
-    .filter((item) => item && item.title && validUrls.has(item.source_url))
-    .map((item) => {
-      const timeOrDeadline = cleanOptionalField(item.time_or_deadline);
-      const locationOrMethod = cleanOptionalField(item.location_or_method);
-      const audience = cleanOptionalField(item.audience);
-
-      let section = WEEKLY_SECTIONS[item.section]
-        ? item.section
-        : "campus_research";
-      if (section === "upcoming_deadlines" && !timeOrDeadline) {
-        section = "active_notices";
-      }
-
-      const tag = ALLOWED_TAGS.has(item.tag) ? item.tag : null;
-      return {
-        section,
-        tag,
-        title: String(item.title).trim(),
-        quickLabel: String(item.quick_label || item.title).trim(),
-        coreContent: String(item.core_content || item.title).trim(),
-        timeOrDeadline,
-        locationOrMethod,
-        audience,
-        sourceName: String(item.source_name || "校园公众号").trim(),
-        publishedDate: String(item.published_date || endDate).trim(),
-        sourceUrl: String(item.source_url).trim(),
-      };
-    });
-
-  if (sanitized.length === 0) return { markdown: "", items: [] };
-
-  const allTags = [
-    "周报",
-    ...new Set(sanitized.map((i) => i.tag).filter((t) => t && t !== "周报")),
-  ];
-  const shortRange = formatShortRange(startDate, endDate);
-  const headlineKeywords = String(
-    digest.headline_keywords || sanitized[0].quickLabel
-  ).trim();
-  const title = `${weekLabel} 深理工周报（${shortRange}）｜${headlineKeywords}`;
-  const description = String(
-    digest.summary || `汇总 ${startDate} 至 ${endDate} 共 ${sanitized.length} 条深理工重点资讯与下周预告。`
-  ).trim();
-
-  const orderedItems = WEEKLY_SECTION_ORDER.flatMap((key) =>
-    sanitized.filter((i) => i.section === key)
-  );
-
-  const lines = [
-    "---",
-    `slug: "${weekLabel.toLowerCase()}"`,
-    `title: "${escapeYamlString(title)}"`,
-    `date: ${endDate}T21:00:00+08:00`,
-    `tags: [${allTags.join(", ")}]`,
-    `description: "${escapeYamlString(description)}"`,
-    "---",
-    "",
-    `<div className="briefing-glance briefing-glance--weekly">`,
-    `<p className="briefing-glance-title">本周速览（${shortRange}）</p>`,
-    `<ul>`,
-  ];
-
-  for (const item of orderedItems) {
-    const shortTag = WEEKLY_SECTIONS[item.section].shortTag;
-    const timeHint = item.timeOrDeadline ? `（${item.timeOrDeadline}）` : "";
-    const shortSource = item.sourceName.replace(/^深圳理工大学(?!$)/, "");
-    lines.push(
-      `<li><span className="briefing-glance-tag">【${shortTag}】</span>${escapeHtmlAttr(item.quickLabel)}${escapeHtmlAttr(timeHint)} <span className="briefing-glance-source">· ${escapeHtmlAttr(shortSource)}</span></li>`
-    );
-  }
-
-  lines.push(`</ul>`, `</div>`, "", "<!-- truncate -->", "");
-
-  for (const sectionKey of WEEKLY_SECTION_ORDER) {
-    const group = sanitized.filter((i) => i.section === sectionKey);
-    if (group.length === 0) continue;
-    lines.push(WEEKLY_SECTIONS[sectionKey].heading, "");
-
-    if (sectionKey === "campus_research") {
-      for (const item of group) {
-        const shortSource = item.sourceName.replace(/^深圳理工大学(?!$)/, "");
-        lines.push(
-          `- **${item.title}**：${item.coreContent}（${shortSource} · [查看原文 ↗](${item.sourceUrl})）`
-        );
-      }
-      lines.push("");
-      continue;
-    }
-
-    for (const item of group) {
-      lines.push(`### ${item.title}`, "", item.coreContent, "");
-
-      const metaSpans = [];
-      if (item.timeOrDeadline) {
-        metaSpans.push(
-          `<span>📅 <strong>时间</strong>：${escapeHtmlAttr(item.timeOrDeadline)}</span>`
-        );
-      }
-      if (item.locationOrMethod) {
-        metaSpans.push(
-          `<span>📍 <strong>地点</strong>：${escapeHtmlAttr(item.locationOrMethod)}</span>`
-        );
-      }
-      if (item.audience) {
-        metaSpans.push(
-          `<span>👥 <strong>面向</strong>：${escapeHtmlAttr(item.audience)}</span>`
-        );
-      }
-      if (metaSpans.length > 0) {
-        lines.push(`<div className="briefing-meta">${metaSpans.join("")}</div>`, "");
-      }
-
-      lines.push(
-        `<p className="briefing-source">来源：${escapeHtmlAttr(item.sourceName)} · ${escapeHtmlAttr(item.publishedDate)} · <a href="${escapeHtmlAttr(item.sourceUrl)}" target="_blank" rel="noopener noreferrer">查看原文 ↗</a></p>`,
-        ""
-      );
-    }
-  }
-
-  lines.push(
-    `<p className="briefing-footer-note">本周报由自动化流水线根据 ${startDate} 至 ${endDate} 期间发布的「深理工简报」日报去重汇总生成，已自动过滤过期活动，具体安排与报名入口请以原推文为准。</p>`,
-    ""
-  );
-
-  return {
-    markdown: lines.join("\n"),
-    items: sanitized,
-  };
-}
-
 function writeMeta(metaPath, meta) {
   if (!metaPath) return;
-  fs.mkdirSync(path.dirname(path.resolve(REPO_ROOT, metaPath)), {
-    recursive: true,
-  });
-  fs.writeFileSync(
-    path.resolve(REPO_ROOT, metaPath),
-    JSON.stringify(meta, null, 2),
-    "utf8"
-  );
+  const resolved = path.resolve(REPO_ROOT, metaPath);
+  fs.mkdirSync(path.dirname(resolved), { recursive: true });
+  fs.writeFileSync(resolved, JSON.stringify(meta, null, 2), "utf8");
+}
+
+function writeShareFile(sharePath, shareText) {
+  if (!sharePath) return;
+  const resolved = path.resolve(REPO_ROOT, sharePath);
+  fs.mkdirSync(path.dirname(resolved), { recursive: true });
+  fs.writeFileSync(resolved, String(shareText || ""), "utf8");
 }
 
 async function main() {
@@ -468,7 +479,7 @@ async function main() {
   const endDate = args.date;
   const startDate = addDays(endDate, -(args.days - 1));
   const weekLabel = getIsoWeekLabel(endDate);
-  const targetFile = path.join(BRIEFINGS_DIR, `${endDate}-weekly.md`);
+  const targetFile = path.join(args.briefingsDir, `${endDate}-weekly.md`);
 
   if (fs.existsSync(targetFile) && !args.force && !args.dryRun) {
     console.log(
@@ -483,17 +494,23 @@ async function main() {
       filePath: path.relative(REPO_ROOT, targetFile),
       itemCount: 0,
     });
+    writeShareFile(args.outputShare, "");
     return;
   }
 
-  const dailyBriefings = loadWeeklyDailyBriefings(startDate, endDate);
-  const totalRawItems = dailyBriefings.reduce((acc, b) => acc + b.itemCount, 0);
+  const weeklySources = loadWeeklySources(startDate, endDate, {
+    dataDir: args.dataDir,
+    briefingsDir: args.briefingsDir,
+  });
+  const totalRawItems = weeklySources.items.length;
   console.log(
-    `[info] Found ${dailyBriefings.length} daily briefing(s) (${totalRawItems} raw items) for ${startDate}..${endDate} (${weekLabel}).`
+    `[info] Found ${weeklySources.days.length} day record(s) (json=${weeklySources.jsonDayCount}, legacyMd=${weeklySources.markdownDayCount}, deduplicatedItems=${totalRawItems}) for ${startDate}..${endDate} (${weekLabel}).`
   );
 
-  if (dailyBriefings.length === 0 || totalRawItems < 2) {
-    console.log(`[info] Too few items (${totalRawItems}) in ${weekLabel}. Skipping weekly briefing.`);
+  if (weeklySources.days.length === 0 || totalRawItems < 2) {
+    console.log(
+      `[info] Too few items (${totalRawItems}) in ${weekLabel}. Skipping weekly briefing.`
+    );
     writeMeta(args.outputMeta, {
       weekLabel,
       startDate,
@@ -503,20 +520,18 @@ async function main() {
       filePath: "",
       itemCount: 0,
     });
+    writeShareFile(args.outputShare, "");
     return;
   }
 
-  const validUrls = new Set();
-  for (const b of dailyBriefings) {
-    for (const u of b.urls) validUrls.add(u);
-  }
-
   const digest = args.noLlm
-    ? buildOfflineWeeklyFallback(dailyBriefings)
-    : await summarizeWeeklyWithLLM(startDate, endDate, weekLabel, dailyBriefings);
+    ? buildOfflineWeeklyFallback(weeklySources, endDate)
+    : await summarizeWeeklyWithLLM(startDate, endDate, weekLabel, weeklySources);
 
   if (digest.skip_week) {
-    console.log(`[info] Editor skipped ${weekLabel} (insufficient non-expired items).`);
+    console.log(
+      `[info] Editor skipped ${weekLabel} (insufficient non-expired items).`
+    );
     writeMeta(args.outputMeta, {
       weekLabel,
       startDate,
@@ -526,19 +541,22 @@ async function main() {
       filePath: "",
       itemCount: 0,
     });
+    writeShareFile(args.outputShare, "");
     return;
   }
 
-  const { markdown, items } = renderWeeklyMarkdown(
+  const { markdown, items, shareText } = renderWeeklyMarkdown(
     startDate,
     endDate,
     weekLabel,
     digest,
-    validUrls
+    weeklySources.validUrls
   );
 
   if (!markdown) {
-    console.log(`[info] No valid items remained after validation for ${weekLabel}.`);
+    console.log(
+      `[info] No valid items remained after validation for ${weekLabel}.`
+    );
     writeMeta(args.outputMeta, {
       weekLabel,
       startDate,
@@ -548,14 +566,19 @@ async function main() {
       filePath: "",
       itemCount: 0,
     });
+    writeShareFile(args.outputShare, "");
     return;
   }
 
   if (args.dryRun) {
     console.log("\n===== WEEKLY DRY RUN OUTPUT =====\n");
     console.log(markdown);
+    if (shareText) {
+      console.log("\n===== WEEKLY SHARE TEXT =====\n");
+      console.log(shareText);
+    }
   } else {
-    fs.mkdirSync(BRIEFINGS_DIR, { recursive: true });
+    fs.mkdirSync(args.briefingsDir, { recursive: true });
     fs.writeFileSync(targetFile, markdown, "utf8");
     console.log(
       `[success] Generated ${path.relative(REPO_ROOT, targetFile)} with ${items.length} item(s).`
@@ -570,10 +593,19 @@ async function main() {
     reason: "ok",
     filePath: path.relative(REPO_ROOT, targetFile),
     itemCount: items.length,
+    sourceJsonCount: weeklySources.jsonDayCount,
+    sourceMdCount: weeklySources.markdownDayCount,
   });
+  writeShareFile(args.outputShare, shareText);
 }
 
-main().catch((err) => {
-  console.error("[error]", err);
-  process.exit(1);
-});
+const isMainModule =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMainModule) {
+  main().catch((err) => {
+    console.error("[error]", err);
+    process.exit(1);
+  });
+}

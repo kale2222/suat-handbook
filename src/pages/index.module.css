@@ -123,6 +123,16 @@
   border-color: var(--ifm-color-emphasis-400);
 }
 
+.sectionContributeLink {
+  border-style: dashed;
+}
+
+.sectionContributeLink:hover {
+  color: var(--ifm-color-primary);
+  border-color: var(--ifm-color-primary);
+  background: var(--suat-daily-bg);
+}
+
 .briefingCardWeekly {
   border-left: 3px solid var(--suat-weekly-accent);
 }

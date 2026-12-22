@@ -2,50 +2,30 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  buildDateWindow,
+  decodeEntities,
+  extractJsonObject,
+  fetchWithTimeout,
+  getBeijingDateString,
+  htmlToPlainText,
+  sleep,
+} from "./lib/utils.mjs";
+import {
+  enrichShortArticleWithVision,
+  extractArticleBodyFromHtml,
+  extractPosterImageUrls,
+} from "./lib/extract.mjs";
+import { renderDailyBriefingMarkdown } from "./lib/render.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
-const BRIEFINGS_DIR = path.join(REPO_ROOT, "briefings");
+const DEFAULT_BRIEFINGS_DIR = path.join(REPO_ROOT, "briefings");
+const DEFAULT_DATA_DIR = path.join(REPO_ROOT, "data", "briefings");
 const DOCS_DIR = path.join(REPO_ROOT, "docs");
 const SOURCES_PATH = path.join(__dirname, "sources.json");
 
-const ALLOWED_TAGS = new Set([
-  "校园通知",
-  "活动讲座",
-  "截止提醒",
-  "科研动态",
-  "书院生活",
-  "规则变动",
-]);
-
-const SECTION_META = {
-  notice: { heading: "## 📢 校园通知", shortTag: "通知" },
-  activity: { heading: "## 🎯 活动与讲座", shortTag: "活动" },
-  deadline: { heading: "## ⏰ 截止提醒", shortTag: "截止" },
-  campus: { heading: "## 🏫 校园与书院动态", shortTag: "校园" },
-  research: { heading: "## 🔬 科研进展", shortTag: "科研" },
-};
-
-const SECTION_ORDER = ["notice", "activity", "deadline", "campus", "research"];
-
-const EMPTY_FIELD_RE = /^(原文未注明|未注明|暂无|无|不适用|不详|待定|none|null|n\/a|-)$/i;
-
-function cleanOptionalField(value) {
-  if (value === null || value === undefined) return "";
-  const trimmed = String(value).replace(/\r?\n/g, " ").trim();
-  if (!trimmed || EMPTY_FIELD_RE.test(trimmed)) return "";
-  return trimmed;
-}
-
-function escapeHtmlAttr(str) {
-  return String(str || "")
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
-
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const args = {
     date: getBeijingDateString(new Date()),
     lookbackDays: 0,
@@ -53,11 +33,14 @@ function parseArgs(argv) {
     feedFiles: [],
     poolFile: "",
     poolDir: "",
+    briefingsDir: DEFAULT_BRIEFINGS_DIR,
+    dataDir: DEFAULT_DATA_DIR,
     collectOnly: false,
     dryRun: false,
     force: false,
     noLlm: false,
     outputMeta: "",
+    outputShare: "",
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -82,6 +65,10 @@ function parseArgs(argv) {
       args.poolFile = argv[++i];
     } else if (arg === "--pool-dir" && argv[i + 1]) {
       args.poolDir = argv[++i];
+    } else if (arg === "--briefings-dir" && argv[i + 1]) {
+      args.briefingsDir = path.resolve(REPO_ROOT, argv[++i]);
+    } else if (arg === "--data-dir" && argv[i + 1]) {
+      args.dataDir = path.resolve(REPO_ROOT, argv[++i]);
     } else if (arg === "--collect-only") {
       args.collectOnly = true;
     } else if (arg === "--dry-run") {
@@ -92,6 +79,8 @@ function parseArgs(argv) {
       args.noLlm = true;
     } else if (arg === "--output-meta" && argv[i + 1]) {
       args.outputMeta = argv[++i];
+    } else if (arg === "--output-share" && argv[i + 1]) {
+      args.outputShare = argv[++i];
     }
   }
 
@@ -101,64 +90,13 @@ function parseArgs(argv) {
   return args;
 }
 
-function getBeijingDateString(dateInput) {
-  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
-  if (Number.isNaN(d.getTime())) return "";
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(d);
-}
-
-function buildDateWindow(endDate, lookbackDays) {
-  const dates = [];
-  const baseMs = Date.parse(`${endDate}T12:00:00+08:00`);
-  for (let offset = lookbackDays; offset >= 0; offset -= 1) {
-    dates.push(getBeijingDateString(new Date(baseMs - offset * 86400_000)));
-  }
-  return dates;
-}
-
-function decodeEntities(input) {
-  if (!input) return "";
-  return input
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) =>
-      String.fromCodePoint(parseInt(hex, 16))
-    )
-    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'");
-}
-
-function htmlToPlainText(html) {
-  if (!html) return "";
-  const cleaned = decodeEntities(html)
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
-    .replace(/<img[^>]*>/gi, " ")
-    .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section)[^>]*>/gi, "\n")
-    .replace(/<[^>]+>/g, " ");
-
-  return cleaned
-    .split("\n")
-    .map((line) => line.replace(/\s+/g, " ").trim())
-    .filter(Boolean)
-    .join("\n")
-    .slice(0, 6000);
-}
-
 function extractXmlTag(block, tagNames) {
   for (const tag of tagNames) {
     const escaped = tag.replace(":", "\\:");
-    const regex = new RegExp(`<${escaped}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`, "i");
+    const regex = new RegExp(
+      `<${escaped}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`,
+      "i"
+    );
     const match = block.match(regex);
     if (match && match[1]) {
       return decodeEntities(match[1]).trim();
@@ -179,7 +117,7 @@ function extractAtomLink(block) {
   return extractXmlTag(block, ["link", "guid"]);
 }
 
-function parseFeedText(rawText, fallbackSourceName) {
+export function parseFeedText(rawText, fallbackSourceName) {
   const trimmed = rawText.trim();
   if (!trimmed) return [];
 
@@ -193,9 +131,15 @@ function parseFeedText(rawText, fallbackSourceName) {
         item.author?.name ||
         (Array.isArray(item.authors) && item.authors[0]?.name) ||
         feedTitle;
+      const rawHtml = item.content_html || "";
       const content = htmlToPlainText(
-        item.content_text || item.content_html || item.summary || ""
+        item.content_text || rawHtml || item.summary || ""
       );
+      const posterImageUrls = Array.isArray(item.posterImageUrls)
+        ? item.posterImageUrls
+        : rawHtml
+          ? extractPosterImageUrls(rawHtml)
+          : [];
       return {
         title: String(item.title || "").trim(),
         url: String(item.url || item.external_url || item.id || "").trim(),
@@ -204,6 +148,8 @@ function parseFeedText(rawText, fallbackSourceName) {
           item.date_published || item.date_modified || ""
         ),
         content,
+        posterImageUrls,
+        ...(item._section ? { _section: item._section } : {}),
       };
     });
   }
@@ -222,15 +168,16 @@ function parseFeedText(rawText, fallbackSourceName) {
         extractXmlTag(authorBlock, ["name"]) ||
         extractXmlTag(block, ["dc:creator"]) ||
         feedTitle;
-      const rawContent =
-        extractXmlTag(block, ["content", "summary"]) || "";
+      const rawContent = extractXmlTag(block, ["content", "summary"]) || "";
       const rawDate = extractXmlTag(block, ["published", "updated"]);
       return {
         title: htmlToPlainText(extractXmlTag(block, ["title"])),
         url: extractAtomLink(block),
-        sourceName: htmlToPlainText(authorName) || fallbackSourceName || "校园公众号",
+        sourceName:
+          htmlToPlainText(authorName) || fallbackSourceName || "校园公众号",
         publishedDate: getBeijingDateString(rawDate),
         content: htmlToPlainText(rawContent),
+        posterImageUrls: extractPosterImageUrls(rawContent),
       };
     });
   }
@@ -250,9 +197,11 @@ function parseFeedText(rawText, fallbackSourceName) {
     return {
       title: htmlToPlainText(extractXmlTag(block, ["title"])),
       url: extractXmlTag(block, ["link", "guid"]),
-      sourceName: htmlToPlainText(sourceName) || fallbackSourceName || "校园公众号",
+      sourceName:
+        htmlToPlainText(sourceName) || fallbackSourceName || "校园公众号",
       publishedDate: getBeijingDateString(rawDate),
       content: htmlToPlainText(rawContent),
+      posterImageUrls: extractPosterImageUrls(rawContent),
     };
   });
 }
@@ -288,90 +237,6 @@ function loadFeedConfigs() {
   }
 
   return feeds;
-}
-
-async function fetchWithTimeout(url, options = {}, timeoutMs = 20000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...options, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function extractJsSingleQuoted(html, marker) {
-  const start = html.indexOf(marker);
-  if (start < 0) return "";
-  let i = start + marker.length;
-  let out = "";
-  while (i < html.length) {
-    const ch = html[i];
-    if (ch === "\\" && i + 1 < html.length) {
-      out += html.slice(i, i + 2);
-      i += 2;
-      continue;
-    }
-    if (ch === "'") break;
-    out += ch;
-    i += 1;
-  }
-  return out;
-}
-
-function unescapeJsString(raw) {
-  let out = "";
-  for (let i = 0; i < raw.length; i += 1) {
-    if (raw[i] === "\\" && i + 1 < raw.length) {
-      const next = raw[i + 1];
-      if (next === "x" && i + 3 < raw.length) {
-        const code = parseInt(raw.slice(i + 2, i + 4), 16);
-        if (!Number.isNaN(code)) {
-          out += String.fromCharCode(code);
-          i += 3;
-          continue;
-        }
-      }
-      const map = { n: "\n", t: "\t", r: "\r", "'": "'", '"': '"', "\\": "\\" };
-      out += map[next] ?? next;
-      i += 1;
-    } else {
-      out += raw[i];
-    }
-  }
-  return out;
-}
-
-function extractContentNoencode(html) {
-  if (!html) return "";
-  const raw =
-    extractJsSingleQuoted(html, "content_noencode: '") ||
-    extractJsSingleQuoted(html, "content_noencode:'");
-  if (!raw) return "";
-  return unescapeJsString(raw)
-    .split("\n")
-    .map((line) => line.replace(/\s+/g, " ").trim())
-    .filter(Boolean)
-    .join("\n")
-    .slice(0, 6000);
-}
-
-function extractArticleBodyFromHtml(html) {
-  if (!html) return "";
-  const contentMatch = html.match(
-    /<div[^>]*id=["']js_content["'][^>]*>([\s\S]*?)<\/div>\s*(?:<script|<div[^>]*id=["']js_tags|<div[^>]*class=["']ct_mpda)/i
-  );
-  if (contentMatch?.[1]) {
-    const plain = htmlToPlainText(contentMatch[1]);
-    if (plain.length >= 40) return plain;
-  }
-  const noencode = extractContentNoencode(html);
-  if (noencode) return noencode;
-  return htmlToPlainText(html);
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function deriveBookIdFromSampleUrl(sampleUrl) {
@@ -445,20 +310,27 @@ function isWereadAuthErrorCode(code) {
 }
 
 async function fetchWereadMpContent(reviewId, cookie) {
-  if (!reviewId || !cookie) return "";
+  if (!reviewId || !cookie) return { content: "", posterImageUrls: [] };
   try {
     const res = await fetchWithTimeout(
       `https://weread.qq.com/web/mp/content?reviewId=${encodeURIComponent(reviewId)}`,
       { headers: buildWereadHeaders(cookie) },
       20000
     );
-    if (!res.ok) return "";
+    if (!res.ok) return { content: "", posterImageUrls: [] };
     const html = await res.text();
-    if (/环境异常|完成验证|wappoc_appmsgcaptcha/i.test(html)) return "";
-    return extractArticleBodyFromHtml(html);
+    if (/环境异常|完成验证|wappoc_appmsgcaptcha/i.test(html)) {
+      return { content: "", posterImageUrls: [] };
+    }
+    return {
+      content: extractArticleBodyFromHtml(html),
+      posterImageUrls: extractPosterImageUrls(html),
+    };
   } catch (err) {
-    console.warn(`[warn] WeRead content fetch failed for ${reviewId}: ${err.message}`);
-    return "";
+    console.warn(
+      `[warn] WeRead content fetch failed for ${reviewId}: ${err.message}`
+    );
+    return { content: "", posterImageUrls: [] };
   }
 }
 
@@ -468,7 +340,9 @@ async function fetchWereadAccountArticles(account, cookie, targetDate, state) {
 
   // Primary: /api/mp/cover (proven reliable in 2026; /web/mp/articles returns -2041 on web cookies)
   try {
-    console.log(`[info] [WeRead] Fetching latest article via /api/mp/cover: ${account.name} (${account.bookId})`);
+    console.log(
+      `[info] [WeRead] Fetching latest article via /api/mp/cover: ${account.name} (${account.bookId})`
+    );
     const res = await fetchWithTimeout(
       `https://weread.qq.com/api/mp/cover?bookId=${encodeURIComponent(account.bookId)}`,
       { headers },
@@ -476,16 +350,22 @@ async function fetchWereadAccountArticles(account, cookie, targetDate, state) {
     );
     if (res.status === 401 || res.status === 499) {
       state.authExpired = true;
-      console.warn(`[warn] [WeRead] Auth/quota HTTP ${res.status} for ${account.name}`);
+      console.warn(
+        `[warn] [WeRead] Auth/quota HTTP ${res.status} for ${account.name}`
+      );
       return collected;
     }
     if (!res.ok) {
-      console.warn(`[warn] [WeRead] /api/mp/cover HTTP ${res.status} for ${account.name}`);
+      console.warn(
+        `[warn] [WeRead] /api/mp/cover HTTP ${res.status} for ${account.name}`
+      );
       return collected;
     }
 
     const cover = await res.json();
-    const errCode = Number(cover.errCode ?? cover.errcode ?? cover.data?.errcode ?? 0);
+    const errCode = Number(
+      cover.errCode ?? cover.errcode ?? cover.data?.errcode ?? 0
+    );
     if (errCode !== 0) {
       if (isWereadAuthErrorCode(errCode)) {
         state.authExpired = true;
@@ -504,7 +384,7 @@ async function fetchWereadAccountArticles(account, cookie, targetDate, state) {
     }
 
     const url = buildMpUrlFromReviewId(reviewId, account.bookId);
-    // Fetch direct mp.weixin.qq.com page to get accurate publish date (`var ct = ...`) and full text
+    // Fetch direct mp.weixin.qq.com page to get accurate publish date (`var ct = ...`), full text, and poster URLs
     const pageInfo = await fetchArticlePageBestEffort(url);
     const resolvedTitle = pageInfo?.title || title;
     const resolvedDate = pageInfo?.publishedDate || "";
@@ -519,9 +399,12 @@ async function fetchWereadAccountArticles(account, cookie, targetDate, state) {
       sourceName: resolvedSource,
       publishedDate: resolvedDate,
       content: pageInfo?.content || htmlToPlainText(cover.digest || ""),
+      posterImageUrls: pageInfo?.posterImageUrls || [],
     });
   } catch (err) {
-    console.warn(`[warn] [WeRead] /api/mp/cover error for ${account.name}: ${err.message}`);
+    console.warn(
+      `[warn] [WeRead] /api/mp/cover error for ${account.name}: ${err.message}`
+    );
   }
 
   return collected;
@@ -550,7 +433,9 @@ async function fetchArticlePageBestEffort(url) {
 
     const titleMatch =
       html.match(/id=["']activity-name["'][^>]*>([\s\S]*?)<\/h\d>/i) ||
-      html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']+)["']/i) ||
+      html.match(
+        /<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']+)["']/i
+      ) ||
       html.match(/<title>([\s\S]*?)<\/title>/i);
     const authorMatch =
       html.match(/id=["']js_name["'][^>]*>([\s\S]*?)<\/a>/i) ||
@@ -566,6 +451,7 @@ async function fetchArticlePageBestEffort(url) {
         ? getBeijingDateString(Number(dateMatch[1]) * 1000)
         : "",
       content: extractArticleBodyFromHtml(html),
+      posterImageUrls: extractPosterImageUrls(html),
     };
   } catch (err) {
     console.warn(`[warn] Failed fetching article ${url}: ${err.message}`);
@@ -573,7 +459,11 @@ async function fetchArticlePageBestEffort(url) {
   }
 }
 
-async function collectArticles(args, state = { authExpired: false }, allowedDates = new Set([args.date])) {
+async function collectArticles(
+  args,
+  state = { authExpired: false },
+  allowedDates = new Set([args.date])
+) {
   const rawArticles = [];
   const authHeader = process.env.BRIEFING_FEED_AUTH_HEADER || "";
   const wereadCookie = (process.env.BRIEFING_WEREAD_COOKIE || "").trim();
@@ -603,7 +493,9 @@ async function collectArticles(args, state = { authExpired: false }, allowedDate
         );
         rawArticles.push(...items);
         if (state.authExpired) {
-          console.warn("[warn] [WeRead] Stopping remaining accounts due to auth/quota error.");
+          console.warn(
+            "[warn] [WeRead] Stopping remaining accounts due to auth/quota error."
+          );
           break;
         }
       }
@@ -643,7 +535,7 @@ async function collectArticles(args, state = { authExpired: false }, allowedDate
     }
   }
 
-  // 3) Optional direct article URLs (manual/backfill)
+  // 4) Optional direct article URLs (manual/backfill)
   for (const url of args.urls) {
     const fetched = await fetchArticlePageBestEffort(url);
     if (fetched && fetched.title) {
@@ -653,6 +545,7 @@ async function collectArticles(args, state = { authExpired: false }, allowedDate
         sourceName: fetched.sourceName || "校园公众号",
         publishedDate: fetched.publishedDate || args.date,
         content: fetched.content,
+        posterImageUrls: fetched.posterImageUrls || [],
       });
     }
   }
@@ -669,18 +562,37 @@ async function collectArticles(args, state = { authExpired: false }, allowedDate
     seen.add(dedupKey);
 
     // If article only has a short snippet, enrich full text (WeRead content first, then direct mp page)
-    if (item.content.length < 120 && /^https?:\/\//i.test(item.url) && args.feedFiles.length === 0) {
+    if (
+      item.content.length < 120 &&
+      /^https?:\/\//i.test(item.url) &&
+      args.feedFiles.length === 0
+    ) {
       if (item.reviewId && wereadCookie && !state.authExpired) {
         await sleep(1000);
-        const wereadText = await fetchWereadMpContent(item.reviewId, wereadCookie);
-        if (wereadText && wereadText.length > item.content.length) {
-          item.content = wereadText;
+        const wereadRes = await fetchWereadMpContent(
+          item.reviewId,
+          wereadCookie
+        );
+        if (wereadRes.content && wereadRes.content.length > item.content.length) {
+          item.content = wereadRes.content;
+        }
+        if (
+          wereadRes.posterImageUrls.length > 0 &&
+          (!item.posterImageUrls || item.posterImageUrls.length === 0)
+        ) {
+          item.posterImageUrls = wereadRes.posterImageUrls;
         }
       }
       if (item.content.length < 120) {
         const enriched = await fetchArticlePageBestEffort(item.url);
         if (enriched?.content && enriched.content.length > item.content.length) {
           item.content = enriched.content;
+        }
+        if (
+          enriched?.posterImageUrls?.length > 0 &&
+          (!item.posterImageUrls || item.posterImageUrls.length === 0)
+        ) {
+          item.posterImageUrls = enriched.posterImageUrls;
         }
       }
     }
@@ -691,7 +603,7 @@ async function collectArticles(args, state = { authExpired: false }, allowedDate
   return filtered;
 }
 
-function scanEvergreenDocs() {
+export function scanEvergreenDocs() {
   const docs = new Map();
 
   function walk(dir, relParts) {
@@ -717,22 +629,6 @@ function scanEvergreenDocs() {
   return docs;
 }
 
-function extractJsonObject(text) {
-  const trimmed = text.trim();
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    if (fenced?.[1]) return JSON.parse(fenced[1].trim());
-    const start = trimmed.indexOf("{");
-    const end = trimmed.lastIndexOf("}");
-    if (start >= 0 && end > start) {
-      return JSON.parse(trimmed.slice(start, end + 1));
-    }
-    throw new Error("LLM response did not contain valid JSON.");
-  }
-}
-
 async function summarizeWithLLM(date, articles, docsMap) {
   const apiKey = (process.env.BRIEFING_LLM_API_KEY || "").trim();
   if (!apiKey) {
@@ -745,6 +641,17 @@ async function summarizeWithLLM(date, articles, docsMap) {
     process.env.BRIEFING_LLM_BASE_URL || "https://api.deepseek.com/v1"
   ).replace(/\/+$/, "");
   const model = process.env.BRIEFING_LLM_MODEL || "deepseek-chat";
+
+  // Best-effort vision enrichment for poster-heavy short articles (<250 chars)
+  const enrichedArticles = [];
+  for (const article of articles) {
+    const enriched = await enrichShortArticleWithVision(article, {
+      apiKey,
+      baseUrl,
+      model,
+    });
+    enrichedArticles.push(enriched);
+  }
 
   const docsList = [...docsMap.entries()]
     .map(([route, title]) => `- ${route}（${title}）`)
@@ -762,9 +669,10 @@ async function summarizeWithLLM(date, articles, docsMap) {
 内容与字段规范：
 1. 过滤无实用价值的纯会议通稿、领导视察、套话宣传。如果当天所有文章都没有学生关注价值，返回 {"skip_day": true, "items": []}。
 2. 严禁编造，也严禁填写"原文未注明"：原文没有提及时间/截止、地点/方式或面向人群时，对应字段直接填 null（渲染时会自动隐藏，保持版面干净）。论文/科研动态如果没有面向人群或地点，直接填 null。
-3. source_url 必须原样使用输入文章的 url，不得改写或编造。
-4. tag 只能从 ["校园通知", "活动讲座", "截止提醒", "科研动态", "书院生活", "规则变动"] 中选一个主标签；extra_tags 可选填同列表内的补充标签。
-5. 若推文内容涉及校园设施、办事流程、选课、接驳车、快递、电费、社团等变动，可能影响现有常青手册页面，从下面给定的路由列表中选出最匹配的 affects_doc_path（必须是列表中的精确路径，否则填 null），并简述 affects_doc_note：
+3. expires_at：提取该通知/活动/截止事项的结束或过期日期，格式严格为 "YYYY-MM-DD"；如果是非时效性事项（如论文发表、回顾报道、长期规则）或原文未给具体结束日期，填 null。
+4. source_url 必须原样使用输入文章的 url，不得改写或编造。
+5. tag 只能从 ["校园通知", "活动讲座", "截止提醒", "科研动态", "书院生活", "规则变动"] 中选一个主标签；extra_tags 可选填同列表内的补充标签。
+6. 若推文内容涉及校园设施、办事流程、选课、接驳车、快递、电费、社团等变动，可能影响现有常青手册页面，从下面给定的路由列表中选出最匹配的 affects_doc_path（必须是列表中的精确路径，否则填 null），并简述 affects_doc_note：
 ${docsList}
 
 输出严格 JSON 对象，格式如下：
@@ -782,6 +690,7 @@ ${docsList}
       "core_content": "1-2 句话直说核心事实（干脆利落，不抄公文套话）",
       "audience": "适用人群（原文未提或全校通用无需强调时填 null）",
       "time_or_deadline": "具体时间或截止日期（无则填 null）",
+      "expires_at": "YYYY-MM-DD 或 null",
       "location_or_method": "具体地点或报名方式（无则填 null）",
       "source_name": "来源公众号名称",
       "published_date": "${date}",
@@ -792,7 +701,7 @@ ${docsList}
   ]
 }`;
 
-  const userPayload = articles.map((a, idx) => ({
+  const userPayload = enrichedArticles.map((a, idx) => ({
     index: idx + 1,
     source_name: a.sourceName,
     published_date: a.publishedDate,
@@ -817,7 +726,7 @@ ${docsList}
           { role: "system", content: systemPrompt },
           {
             role: "user",
-            content: `目标日期：${date}\n请处理以下 ${articles.length} 篇公众号推文：\n\n${JSON.stringify(userPayload, null, 2)}`,
+            content: `目标日期：${date}\n请处理以下 ${enrichedArticles.length} 篇公众号推文：\n\n${JSON.stringify(userPayload, null, 2)}`,
           },
         ],
       }),
@@ -837,7 +746,7 @@ ${docsList}
   return extractJsonObject(content);
 }
 
-function buildFallbackSummary(date, articles) {
+export function buildFallbackSummary(date, articles) {
   return {
     skip_day: articles.length === 0,
     headline_keywords: articles
@@ -845,191 +754,34 @@ function buildFallbackSummary(date, articles) {
       .map((a) => a.title.slice(0, 14))
       .join("、"),
     summary: `今日共收录 ${articles.length} 条校园公众号资讯。`,
-    items: articles.map((a) => ({
-      section: "campus",
-      tag: "科研动态",
-      extra_tags: [],
-      title: a.title,
-      quick_label: a.title.slice(0, 24),
-      core_content: a.content.split("\n")[0]?.slice(0, 140) || a.title,
-      audience: null,
-      time_or_deadline: null,
-      location_or_method: null,
-      source_name: a.sourceName,
-      published_date: a.publishedDate || date,
-      source_url: a.url,
-      affects_doc_path: null,
-      affects_doc_note: null,
-    })),
-  };
-}
-
-function escapeYamlString(str) {
-  return String(str || "")
-    .replace(/\\/g, "\\\\")
-    .replace(/"/g, '\\"')
-    .replace(/\r?\n/g, " ")
-    .trim();
-}
-
-function renderDailyBriefingMarkdown(date, digest, validUrls, docsMap) {
-  const sanitizedItems = (digest.items || [])
-    .filter((item) => item && item.title && validUrls.has(item.source_url))
-    .map((item) => {
-      const timeOrDeadline = cleanOptionalField(item.time_or_deadline);
-      const locationOrMethod = cleanOptionalField(item.location_or_method);
-      const audience = cleanOptionalField(item.audience);
-
-      let section = SECTION_META[item.section]
-        ? item.section
-        : item.section === "event"
-          ? "activity"
-          : "campus";
-      // 强制兜底：没有明确时间/截止日期的条目不允许进入「截止提醒」
-      if (section === "deadline" && !timeOrDeadline) {
-        section = "notice";
-      }
-
-      const defaultTagBySection = {
-        notice: "校园通知",
-        activity: "活动讲座",
-        deadline: "截止提醒",
-        campus: "书院生活",
-        research: "科研动态",
-      };
-      const mainTag = ALLOWED_TAGS.has(item.tag)
-        ? item.tag
-        : defaultTagBySection[section];
-      const extraTags = Array.isArray(item.extra_tags)
-        ? item.extra_tags.filter((t) => ALLOWED_TAGS.has(t))
-        : [];
-      const docPath =
-        item.affects_doc_path && docsMap.has(item.affects_doc_path)
-          ? item.affects_doc_path
-          : null;
+    items: articles.map((a) => {
+      const inferredSection =
+        a._section ||
+        (/(?:Nature|Science|Cell|论文|课题组|科研突破|钙钛矿|发表.*成果)/i.test(
+          `${a.title} ${a.content.slice(0, 200)}`
+        )
+          ? "research"
+          : "campus");
+      const inferredTag =
+        inferredSection === "research" ? "科研动态" : "书院生活";
       return {
-        section,
-        tags: [...new Set([mainTag, ...extraTags, ...(docPath ? ["规则变动"] : [])])],
-        title: String(item.title).trim(),
-        quickLabel: String(item.quick_label || item.title).trim(),
-        coreContent: String(item.core_content || item.title).trim(),
-        audience,
-        timeOrDeadline,
-        locationOrMethod,
-        sourceName: String(item.source_name || "校园公众号").trim(),
-        publishedDate: String(item.published_date || date).trim(),
-        sourceUrl: String(item.source_url).trim(),
-        affectsDocPath: docPath,
-        affectsDocNote: docPath
-          ? String(item.affects_doc_note || "建议核对对应常青手册页面是否需要更新").trim()
-          : null,
+        section: inferredSection,
+        tag: inferredTag,
+        extra_tags: [],
+        title: a.title,
+        quick_label: a.title.slice(0, 24),
+        core_content: a.content.split("\n")[0]?.slice(0, 140) || a.title,
+        audience: null,
+        time_or_deadline: null,
+        expires_at: null,
+        location_or_method: null,
+        source_name: a.sourceName,
+        published_date: a.publishedDate || date,
+        source_url: a.url,
+        affects_doc_path: null,
+        affects_doc_note: null,
       };
-    });
-
-  if (sanitizedItems.length === 0) return { markdown: "", items: [], affectedDocs: [] };
-
-  const allTags = [
-    "日报",
-    ...new Set(sanitizedItems.flatMap((i) => i.tags).filter((t) => t !== "日报")),
-  ];
-  const headlineKeywords = String(
-    digest.headline_keywords || sanitizedItems[0].quickLabel
-  ).trim();
-  const title = `${date} 深理工简报｜${headlineKeywords}`;
-  const description = String(
-    digest.summary || `今日共收录 ${sanitizedItems.length} 条校园公众号资讯。`
-  ).trim();
-
-  const lines = [
-    "---",
-    `slug: "${date}"`,
-    `title: "${escapeYamlString(title)}"`,
-    `date: ${date}T22:30:00+08:00`,
-    `tags: [${allTags.join(", ")}]`,
-    `description: "${escapeYamlString(description)}"`,
-    "---",
-    "",
-    `<div className="briefing-glance">`,
-    `<p className="briefing-glance-title">今日速览</p>`,
-    `<ul>`,
-  ];
-
-  const orderedItems = SECTION_ORDER.flatMap((key) =>
-    sanitizedItems.filter((i) => i.section === key)
-  );
-
-  for (const item of orderedItems) {
-    const shortTag = SECTION_META[item.section].shortTag;
-    const timeHint = item.timeOrDeadline ? `（${item.timeOrDeadline}）` : "";
-    const shortSource = item.sourceName.replace(/^深圳理工大学(?!$)/, "");
-    lines.push(
-      `<li><span className="briefing-glance-tag">【${shortTag}】</span>${escapeHtmlAttr(item.quickLabel)}${escapeHtmlAttr(timeHint)} <span className="briefing-glance-source">· ${escapeHtmlAttr(shortSource)}</span></li>`
-    );
-  }
-
-  lines.push(`</ul>`, `</div>`, "", "<!-- truncate -->", "");
-
-  for (const sectionKey of SECTION_ORDER) {
-    const group = sanitizedItems.filter((i) => i.section === sectionKey);
-    if (group.length === 0) continue;
-    lines.push(SECTION_META[sectionKey].heading, "");
-    for (const item of group) {
-      lines.push(`### ${item.title}`, "", item.coreContent, "");
-
-      const metaSpans = [];
-      if (item.timeOrDeadline) {
-        metaSpans.push(`<span>📅 <strong>时间</strong>：${escapeHtmlAttr(item.timeOrDeadline)}</span>`);
-      }
-      if (item.locationOrMethod) {
-        metaSpans.push(`<span>📍 <strong>地点</strong>：${escapeHtmlAttr(item.locationOrMethod)}</span>`);
-      }
-      if (item.audience) {
-        metaSpans.push(`<span>👥 <strong>面向</strong>：${escapeHtmlAttr(item.audience)}</span>`);
-      }
-      if (metaSpans.length > 0) {
-        lines.push(`<div className="briefing-meta">${metaSpans.join("")}</div>`, "");
-      }
-
-      lines.push(
-        `<p className="briefing-source">来源：${escapeHtmlAttr(item.sourceName)} · ${escapeHtmlAttr(item.publishedDate)} · <a href="${escapeHtmlAttr(item.sourceUrl)}" target="_blank" rel="noopener noreferrer">查看原文 ↗</a></p>`,
-        ""
-      );
-    }
-  }
-
-  const affectedDocs = [];
-  const seenDocs = new Set();
-  for (const item of sanitizedItems) {
-    if (item.affectsDocPath && !seenDocs.has(item.affectsDocPath)) {
-      seenDocs.add(item.affectsDocPath);
-      affectedDocs.push({
-        route: item.affectsDocPath,
-        docTitle: docsMap.get(item.affectsDocPath),
-        note: item.affectsDocNote,
-        itemTitle: item.title,
-      });
-    }
-  }
-
-  if (affectedDocs.length > 0) {
-    lines.push(":::tip 手册同步提醒");
-    for (const ref of affectedDocs) {
-      lines.push(
-        `- **${ref.itemTitle}**：${ref.note}（相关页面：[${ref.docTitle}](${ref.route})）`
-      );
-    }
-    lines.push(":::", "");
-  }
-
-  lines.push(
-    `<p className="briefing-footer-note">本日报由自动化流水线根据深理工公开公众号推文提炼生成，仅作信息速览与索引，具体安排与报名入口请以原推文为准。</p>`,
-    ""
-  );
-
-  return {
-    markdown: lines.join("\n"),
-    items: sanitizedItems,
-    affectedDocs,
+    }),
   };
 }
 
@@ -1062,7 +814,19 @@ function mergeArticlePools(existingArticles, newArticles) {
     if (!prev) {
       byKey.set(key, item);
     } else if ((item.content || "").length > (prev.content || "").length) {
-      byKey.set(key, { ...prev, ...item });
+      byKey.set(key, {
+        ...prev,
+        ...item,
+        posterImageUrls:
+          item.posterImageUrls?.length > 0
+            ? item.posterImageUrls
+            : prev.posterImageUrls || [],
+      });
+    } else if (
+      item.posterImageUrls?.length > 0 &&
+      (!prev.posterImageUrls || prev.posterImageUrls.length === 0)
+    ) {
+      byKey.set(key, { ...prev, posterImageUrls: item.posterImageUrls });
     }
   }
   return [...byKey.values()];
@@ -1089,14 +853,17 @@ function saveArticlePool(poolFile, targetDate, articles) {
 
 function writeMeta(metaPath, meta) {
   if (!metaPath) return;
-  fs.mkdirSync(path.dirname(path.resolve(REPO_ROOT, metaPath)), {
-    recursive: true,
-  });
-  fs.writeFileSync(
-    path.resolve(REPO_ROOT, metaPath),
-    JSON.stringify(meta, null, 2),
-    "utf8"
-  );
+  const resolved = path.resolve(REPO_ROOT, metaPath);
+  fs.mkdirSync(path.dirname(resolved), { recursive: true });
+  fs.writeFileSync(resolved, JSON.stringify(meta, null, 2), "utf8");
+}
+
+function writeShareFile(sharePath, shareTexts) {
+  if (!sharePath) return;
+  const resolved = path.resolve(REPO_ROOT, sharePath);
+  fs.mkdirSync(path.dirname(resolved), { recursive: true });
+  const content = shareTexts.filter(Boolean).join("\n\n---\n\n");
+  fs.writeFileSync(resolved, content, "utf8");
 }
 
 function resolvePoolFile(args, day) {
@@ -1107,6 +874,23 @@ function resolvePoolFile(args, day) {
     return args.poolFile;
   }
   return "";
+}
+
+function hasUnprocessedArticles(existingDataFile, articles) {
+  if (!fs.existsSync(existingDataFile)) return true;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(existingDataFile, "utf8"));
+    const savedUrls = new Set(
+      (parsed.items || [])
+        .map((i) => String(i.sourceUrl || "").split("#")[0])
+        .filter(Boolean)
+    );
+    return articles.some(
+      (a) => !savedUrls.has(String(a.url || "").split("#")[0])
+    );
+  } catch {
+    return true;
+  }
 }
 
 async function main() {
@@ -1121,7 +905,7 @@ async function main() {
     !args.force &&
     !args.dryRun
   ) {
-    const singleFile = path.join(BRIEFINGS_DIR, `${args.date}.md`);
+    const singleFile = path.join(args.briefingsDir, `${args.date}.md`);
     if (fs.existsSync(singleFile)) {
       console.log(
         `[info] ${path.relative(REPO_ROOT, singleFile)} already exists. Pass --force to regenerate.`
@@ -1130,12 +914,15 @@ async function main() {
         date: args.date,
         generated: false,
         reason: "already_exists",
+        authExpired: false,
         filePath: path.relative(REPO_ROOT, singleFile),
         generatedFiles: [],
+        dataFiles: [],
         generatedDates: [],
         itemCount: 0,
         affectedDocs: [],
       });
+      writeShareFile(args.outputShare, []);
       return;
     }
   }
@@ -1149,7 +936,9 @@ async function main() {
 
   const docsMap = scanEvergreenDocs();
   const generatedFiles = [];
+  const dataFiles = [];
   const generatedDates = [];
+  const shareTexts = [];
   const allAffectedDocs = [];
   let totalItems = 0;
 
@@ -1171,7 +960,8 @@ async function main() {
       continue;
     }
 
-    const targetFile = path.join(BRIEFINGS_DIR, `${day}.md`);
+    const targetFile = path.join(args.briefingsDir, `${day}.md`);
+    const dataFile = path.join(args.dataDir, `${day}.json`);
     const allowOverwrite = args.force && day === args.date;
     if (fs.existsSync(targetFile) && !allowOverwrite && !args.dryRun) {
       console.log(
@@ -1185,26 +975,70 @@ async function main() {
       continue;
     }
 
-    console.log(`[info] Summarizing ${articles.length} article(s) for ${day}...`);
+    if (
+      fs.existsSync(dataFile) &&
+      !allowOverwrite &&
+      !args.dryRun &&
+      !hasUnprocessedArticles(dataFile, articles)
+    ) {
+      console.log(
+        `[info] ${path.relative(REPO_ROOT, dataFile)} already captures all articles for ${day}; skipping.`
+      );
+      continue;
+    }
+
+    console.log(
+      `[info] Summarizing ${articles.length} article(s) for ${day}...`
+    );
     const validUrls = new Set(articles.map((a) => a.url));
     const digest = args.noLlm
       ? buildFallbackSummary(day, articles)
       : await summarizeWithLLM(day, articles, docsMap);
 
     if (digest.skip_day) {
-      console.log(`[info] LLM marked ${day} as skip_day (no student-relevant items).`);
+      console.log(
+        `[info] LLM marked ${day} as skip_day (no student-relevant items).`
+      );
       continue;
     }
 
-    const { markdown, items, affectedDocs } = renderDailyBriefingMarkdown(
-      day,
-      digest,
-      validUrls,
-      docsMap
-    );
+    const {
+      markdown,
+      items,
+      affectedDocs,
+      dataRecord,
+      publishedDaily,
+      shareText,
+    } = renderDailyBriefingMarkdown(day, digest, validUrls, docsMap, {
+      force: args.force,
+    });
 
-    if (!markdown) {
-      console.log(`[info] No valid items remained after validation for ${day}.`);
+    if (!dataRecord || items.length === 0) {
+      console.log(
+        `[info] No valid items remained after validation for ${day}.`
+      );
+      continue;
+    }
+
+    const relDataPath = path.relative(REPO_ROOT, dataFile);
+    if (args.dryRun) {
+      console.log(`\n===== DRY RUN SSOT JSON (${day}) =====\n`);
+      console.log(JSON.stringify(dataRecord, null, 2));
+    } else {
+      fs.mkdirSync(args.dataDir, { recursive: true });
+      fs.writeFileSync(
+        dataFile,
+        `${JSON.stringify(dataRecord, null, 2)}\n`,
+        "utf8"
+      );
+    }
+    dataFiles.push(relDataPath);
+    totalItems += items.length;
+
+    if (!publishedDaily) {
+      console.log(
+        `[info] Day ${day} only has research items; saved to data/briefings/${day}.json for weekly digest instead of standalone daily.`
+      );
       continue;
     }
 
@@ -1213,14 +1047,16 @@ async function main() {
       console.log(`\n===== DRY RUN OUTPUT (${day}) =====\n`);
       console.log(markdown);
     } else {
-      fs.mkdirSync(BRIEFINGS_DIR, { recursive: true });
+      fs.mkdirSync(args.briefingsDir, { recursive: true });
       fs.writeFileSync(targetFile, markdown, "utf8");
-      console.log(`[success] Generated ${relPath} with ${items.length} item(s).`);
+      console.log(
+        `[success] Generated ${relPath} with ${items.length} item(s).`
+      );
     }
 
     generatedFiles.push(relPath);
     generatedDates.push(day);
-    totalItems += items.length;
+    if (shareText) shareTexts.push(shareText);
     allAffectedDocs.push(...affectedDocs);
   }
 
@@ -1232,32 +1068,46 @@ async function main() {
       authExpired: collectState.authExpired,
       filePath: "",
       generatedFiles: [],
+      dataFiles: [],
       generatedDates: [],
       itemCount: totalItems,
       affectedDocs: [],
     });
+    writeShareFile(args.outputShare, []);
     return;
   }
 
   const generated = generatedFiles.length > 0;
+  const reason = generated
+    ? "ok"
+    : dataFiles.length > 0
+      ? "research_only_saved"
+      : collectState.authExpired
+        ? "auth_expired"
+        : "no_articles";
+
   writeMeta(args.outputMeta, {
     date: generatedDates[generatedDates.length - 1] || args.date,
     generated,
-    reason: generated
-      ? "ok"
-      : collectState.authExpired
-        ? "auth_expired"
-        : "no_articles",
+    reason,
     authExpired: collectState.authExpired,
     filePath: generatedFiles[generatedFiles.length - 1] || "",
     generatedFiles,
+    dataFiles,
     generatedDates,
     itemCount: totalItems,
     affectedDocs: allAffectedDocs,
   });
+  writeShareFile(args.outputShare, shareTexts);
 }
 
-main().catch((err) => {
-  console.error(`[error] ${err.stack || err.message}`);
-  process.exit(1);
-});
+const isMainModule =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMainModule) {
+  main().catch((err) => {
+    console.error(`[error] ${err.stack || err.message}`);
+    process.exit(1);
+  });
+}

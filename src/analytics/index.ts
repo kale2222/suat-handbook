@@ -75,12 +75,13 @@ const allowedProperties = new Set([
   "token", "distinct_id", "$device_id", "$session_id", "$window_id",
   "$lib", "$lib_version", "$process_person_profile", "$is_identified",
   "$current_url", "$pathname", "$title", "article_path", "rating", "reason",
+  "query_text", "result_count", "zero_results",
   "is_test", "$geoip_disable",
 ]);
 
 function sanitizeEvent(event: CaptureResult | null): CaptureResult | null {
   if (!event || !feedbackAvailable() ||
-      !["$pageview", "article_feedback"].includes(event.event)) return null;
+      !["$pageview", "article_feedback", "site_search"].includes(event.event)) return null;
   return {
     uuid: event.uuid,
     event: event.event,
@@ -146,6 +147,34 @@ export async function capturePageview(path: string, title: string): Promise<void
   const properties = pageProperties(path, title);
   const posthog = await getPostHog();
   if (feedbackAvailable()) posthog?.capture("$pageview", properties);
+}
+
+const MAX_SEARCH_QUERY_LENGTH = 60;
+
+function sanitizeSearchQuery(rawQuery: string): string {
+  const collapsed = rawQuery.trim().replace(/\s+/g, " ");
+  if (collapsed.length < 2) return "";
+  const redacted = collapsed.replace(/\d{8,}/g, "[redacted]").slice(0, MAX_SEARCH_QUERY_LENGTH).trim();
+  return redacted.length >= 2 ? redacted : "";
+}
+
+export async function captureSearch(query: string, resultCount: number): Promise<void> {
+  if (!feedbackAvailable()) return;
+  const sanitized = sanitizeSearchQuery(query);
+  if (!sanitized) return;
+
+  const safeCount =
+    Number.isFinite(resultCount) && resultCount >= 0 ? Math.floor(resultCount) : 0;
+  const posthog = await getPostHog();
+  if (!feedbackAvailable()) return;
+
+  posthog?.capture("site_search", {
+    query_text: sanitized,
+    result_count: safeCount,
+    zero_results: safeCount === 0,
+    is_test: isTestEvent(),
+    $geoip_disable: true,
+  });
 }
 
 export const ratings = {

@@ -118,7 +118,7 @@ jobs:
           INPUT_FORCE: ${{ inputs.force }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          ARGS="--date ${TARGET_DATE} --lookback-days ${LOOKBACK_DAYS} --pool-dir .briefing-cache --output-meta /tmp/briefing-meta.json"
+          ARGS="--date ${TARGET_DATE} --lookback-days ${LOOKBACK_DAYS} --pool-dir .briefing-cache --output-meta /tmp/briefing-meta.json --output-share /tmp/briefing-share.txt"
           if [ "$COLLECT_ONLY" = "true" ]; then
             ARGS="$ARGS --collect-only"
           fi
@@ -143,6 +143,24 @@ jobs:
             fs.appendFileSync(out, `item_count=${meta.itemCount || 0}\n`);
             fs.appendFileSync(out, `has_affected_docs=${(meta.affectedDocs || []).length > 0}\n`);
           '
+
+      - name: Write WeChat share copy to job summary
+        if: steps.generate.outcome == 'success'
+        run: |
+          if [ -s /tmp/briefing-share.txt ]; then
+            node -e '
+              const fs = require("fs");
+              const text = fs.readFileSync("/tmp/briefing-share.txt", "utf8").trim();
+              if (!text) process.exit(0);
+              const fence = text.includes("```") ? "~~~~" : "```";
+              fs.appendFileSync(
+                process.env.GITHUB_STEP_SUMMARY,
+                `\n## 📱 30 秒微信群速览文案（可直接复制转发）\n\n${fence}text\n${text}\n${fence}\n`
+              );
+            '
+          else
+            echo "No share copy generated for this run."
+          fi
 
       - name: Save updated daily article pools
         if: always() && hashFiles('.briefing-cache/*.json') != ''
@@ -174,20 +192,31 @@ jobs:
         run: npm run build
 
       - name: Commit and push daily briefing
-        if: steps.generate.outputs.generated == 'true' && inputs.dry_run != true
+        if: inputs.dry_run != true && steps.mode.outputs.collect_only != 'true'
         env:
+          GENERATED: ${{ steps.generate.outputs.generated }}
           GENERATED_DATES: ${{ steps.generate.outputs.generated_dates }}
           TARGET_DATE: ${{ steps.generate.outputs.date }}
         run: |
+          CHANGED=$(git status --porcelain -- briefings/ data/briefings/)
+          if [ -z "$CHANGED" ]; then
+            echo "No briefing or structured data changes to commit."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add briefings/*.md
+          [ -d briefings ] && git add briefings/
+          [ -d data/briefings ] && git add data/briefings/
           if git diff --cached --quiet; then
-            echo "No briefing changes to commit."
+            echo "No staged briefing changes to commit."
             exit 0
           fi
           LABEL="${GENERATED_DATES:-$TARGET_DATE}"
-          git commit -m "feat(briefing): 发布 ${LABEL} 深理工简报"
+          if [ "$GENERATED" = "true" ]; then
+            git commit -m "feat(briefing): 发布 ${LABEL} 深理工简报"
+          else
+            git commit -m "chore(briefing): 归档 ${LABEL} 简报结构化数据"
+          fi
           git push
 
       - name: Open issue when evergreen handbook docs may be affected
@@ -217,3 +246,65 @@ jobs:
           ')
 
           gh issue create --title "$TITLE" --body "$BODY"
+
+      - name: Send optional webhook alert on auth expiry or failure
+        if: always() && (steps.generate.outputs.auth_expired == 'true' || job.status == 'failure')
+        env:
+          BRIEFING_ALERT_WEBHOOK: ${{ secrets.BRIEFING_ALERT_WEBHOOK }}
+          AUTH_EXPIRED: ${{ steps.generate.outputs.auth_expired }}
+          JOB_STATUS: ${{ job.status }}
+          TARGET_DATE: ${{ steps.generate.outputs.date || steps.mode.outputs.date }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$BRIEFING_ALERT_WEBHOOK" ]; then
+            echo "BRIEFING_ALERT_WEBHOOK not configured; skipping webhook alert."
+            exit 0
+          fi
+          node -e '
+            (async () => {
+              const webhook = process.env.BRIEFING_ALERT_WEBHOOK.trim();
+              const reasons = [];
+              if (process.env.AUTH_EXPIRED === "true") {
+                reasons.push("微信读书 Cookie 已失效，请更新 BRIEFING_WEREAD_COOKIE");
+              }
+              if (process.env.JOB_STATUS === "failure") {
+                reasons.push("Daily SUAT Briefing 工作流执行失败");
+              }
+              const text = [
+                `[SUAT 手册简报告警] 日期：${process.env.TARGET_DATE || "未知"}`,
+                `原因：${reasons.join("；") || "任务异常"}`,
+                `运行详情：${process.env.RUN_URL}`,
+              ].join("\n");
+
+              let hostname = "";
+              try {
+                hostname = new URL(webhook).hostname.toLowerCase();
+              } catch {
+                console.warn("Invalid BRIEFING_ALERT_WEBHOOK URL; skipping.");
+                return;
+              }
+
+              let payload;
+              if (hostname === "feishu.cn" || hostname.endsWith(".feishu.cn") || hostname === "larksuite.com" || hostname.endsWith(".larksuite.com")) {
+                payload = { msg_type: "text", content: { text } };
+              } else if (hostname === "qyapi.weixin.qq.com") {
+                payload = { msgtype: "text", text: { content: text } };
+              } else {
+                payload = { text };
+              }
+
+              const res = await fetch(webhook, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+                signal: AbortSignal.timeout(15000),
+              });
+              if (!res.ok) {
+                console.warn(`Webhook alert returned HTTP ${res.status}`);
+              } else {
+                console.log(`Webhook alert sent successfully (HTTP ${res.status}).`);
+              }
+            })().catch((err) => {
+              console.warn("Webhook alert failed:", err instanceof Error ? err.message : String(err));
+            });
+          '
