@@ -1,0 +1,63 @@
+{
+  "date": "2026-12-22",
+  "generatedAt": "2026-12-22T20:33:25.335Z",
+  "publishedDaily": true,
+  "headlineKeywords": "冬至关怀、医保指南、书院祝福",
+  "summary": "冬至节气提醒与大学生医保全流程指南",
+  "items": [
+    {
+      "section": "campus",
+      "tag": "书院生活",
+      "extraTags": [],
+      "title": "今日，冬至",
+      "quickLabel": "冬至节气，全年白昼最短",
+      "coreContent": "冬至是全年白昼最短、黑夜最长的一天，古人认为这是阳气萌发、时序轮转的节点。",
+      "audience": "",
+      "timeOrDeadline": "",
+      "expiresAt": null,
+      "locationOrMethod": "",
+      "sourceName": "深圳理工大学",
+      "publishedDate": "2026-12-22",
+      "sourceUrl": "https://mp.weixin.qq.com/s/JF1eaS24UY9TScxR1froww",
+      "affectsDocPath": null,
+      "affectsDocNote": null
+    },
+    {
+      "section": "campus",
+      "tag": "书院生活",
+      "extraTags": [],
+      "title": "冬至提醒",
+      "quickLabel": "天气转冷，添衣保暖",
+      "coreContent": "冬至已至，天气转冷，曙光书院学生记得添衣保暖，品尝汤圆或饺子。",
+      "audience": "曙光书院学生",
+      "timeOrDeadline": "",
+      "expiresAt": null,
+      "locationOrMethod": "",
+      "sourceName": "深圳理工大学曙光书院",
+      "publishedDate": "2026-12-22",
+      "sourceUrl": "https://mp.weixin.qq.com/s/Ux4c1ShCxpbOtO02g5I6MQ",
+      "affectsDocPath": null,
+      "affectsDocNote": null
+    },
+    {
+      "section": "notice",
+      "tag": "校园通知",
+      "extraTags": [
+        "规则变动"
+      ],
+      "title": "大学生医保就医全流程",
+      "quickLabel": "参保缴费、就医报销指南",
+      "coreContent": "大学生医保集中参保期至12月31日，需自行缴纳两笔保费，保障2026-2027年度医疗费用。",
+      "audience": "深圳市全日制在读学生",
+      "timeOrDeadline": "2026年9月1日—12月31日",
+      "expiresAt": "2026-12-31",
+      "locationOrMethod": "支付宝/微信/深圳医保公众号",
+      "sourceName": "SUAT学生工作",
+      "publishedDate": "2026-12-22",
+      "sourceUrl": "https://mp.weixin.qq.com/s/OUwl9LxfXYrw3HJ0Ne9S5A",
+      "affectsDocPath": "/docs/校园生活/校医院及医保相关",
+      "affectsDocNote": "更新大学生医保参保、就医及报销流程"
+    }
+  ],
+  "shareText": "📌 深理工简报｜2026-12-22\n冬至节气提醒与大学生医保全流程指南\n\n📢【通知】参保缴费、就医报销指南（2026年9月1日—12月31日）\n🏫【校园】冬至节气，全年白昼最短\n🏫【校园】天气转冷，添衣保暖\n\n👉 完整简报与原文链接：https://suat-handbook.netlify.app/briefing/2026-12-22"
+}
