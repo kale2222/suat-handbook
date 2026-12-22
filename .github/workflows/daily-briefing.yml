@@ -2,10 +2,10 @@ name: Daily SUAT Briefing
 
 on:
   schedule:
-    # 白天分时段增量抓取（北京时间 11:30 / 15:30 / 19:00），仅缓存当日新推文，不触发构建与提交
+    # 白天分时段增量抓取（北京时间 11:30 / 15:30 / 19:00），仅缓存新推文，不触发构建与提交
     - cron: "30 3,7 * * *"
     - cron: "0 11 * * *"
-    # 晚间汇总发布（北京时间 22:30），合并全天抓取池并生成当日完整日报
+    # 晚间汇总发布（北京时间 22:30），合并抓取池并自动补发最近 3 天内漏掉的日期
     - cron: "30 14 * * *"
   workflow_dispatch:
     inputs:
@@ -13,12 +13,16 @@ on:
         description: "目标日期（YYYY-MM-DD，留空默认今天北京时间）"
         required: false
         default: ""
+      lookback_days:
+        description: "向前回溯补漏天数（默认 3 天；填 0 表示仅处理目标单日）"
+        required: false
+        default: "3"
       collect_only:
-        description: "仅增量抓取并更新当日缓存，不发布日报"
+        description: "仅增量抓取并更新缓存，不发布日报"
         type: boolean
         default: false
       force:
-        description: "若当日日报已存在，是否强制覆盖重新生成"
+        description: "若目标日日报已存在，是否强制覆盖重新生成"
         type: boolean
         default: false
       dry_run:
@@ -56,10 +60,16 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           EVENT_SCHEDULE: ${{ github.event.schedule }}
           INPUT_DATE: ${{ inputs.date }}
+          INPUT_LOOKBACK_DAYS: ${{ inputs.lookback_days }}
           INPUT_COLLECT_ONLY: ${{ inputs.collect_only }}
         run: |
+          BJ_HOUR=$(TZ=Asia/Shanghai date +%H)
           if [ -n "$INPUT_DATE" ]; then
             TARGET_DATE="$INPUT_DATE"
+          elif [ "$EVENT_NAME" = "schedule" ] && [ "$((10#$BJ_HOUR))" -lt 10 ] && { [ "$EVENT_SCHEDULE" = "30 14 * * *" ] || [ "$EVENT_SCHEDULE" = "0 11 * * *" ]; }; then
+            # GitHub Actions 晚间定时任务常被延迟跨过北京零点，此时自动归属到昨天
+            TARGET_DATE=$(TZ=Asia/Shanghai date -d "yesterday" +%Y-%m-%d)
+            echo "Detected post-midnight cron delay (Beijing hour=${BJ_HOUR}), shifted TARGET_DATE to yesterday: ${TARGET_DATE}"
           else
             TARGET_DATE=$(TZ=Asia/Shanghai date +%Y-%m-%d)
           fi
@@ -71,18 +81,26 @@ jobs:
             COLLECT_ONLY="true"
           fi
 
+          if [ -n "$INPUT_LOOKBACK_DAYS" ]; then
+            LOOKBACK_DAYS="$INPUT_LOOKBACK_DAYS"
+          elif [ -n "$INPUT_DATE" ]; then
+            LOOKBACK_DAYS="0"
+          else
+            LOOKBACK_DAYS="3"
+          fi
+
           echo "date=$TARGET_DATE" >> "$GITHUB_OUTPUT"
           echo "collect_only=$COLLECT_ONLY" >> "$GITHUB_OUTPUT"
-          echo "pool_file=.briefing-cache/${TARGET_DATE}.json" >> "$GITHUB_OUTPUT"
-          echo "Running for date=$TARGET_DATE collect_only=$COLLECT_ONLY"
+          echo "lookback_days=$LOOKBACK_DAYS" >> "$GITHUB_OUTPUT"
+          echo "Running for date=$TARGET_DATE lookback_days=$LOOKBACK_DAYS collect_only=$COLLECT_ONLY"
 
-      - name: Restore today's collected article pool
+      - name: Restore recent collected article pools
         uses: actions/cache/restore@v4
         with:
           path: .briefing-cache
-          key: briefing-pool-${{ steps.mode.outputs.date }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: briefing-pool-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            briefing-pool-${{ steps.mode.outputs.date }}-
+            briefing-pool-
 
       - name: Collect articles and optionally generate daily briefing
         id: generate
@@ -95,12 +113,12 @@ jobs:
           BRIEFING_LLM_MODEL: ${{ secrets.BRIEFING_LLM_MODEL }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARGET_DATE: ${{ steps.mode.outputs.date }}
+          LOOKBACK_DAYS: ${{ steps.mode.outputs.lookback_days }}
           COLLECT_ONLY: ${{ steps.mode.outputs.collect_only }}
-          POOL_FILE: ${{ steps.mode.outputs.pool_file }}
           INPUT_FORCE: ${{ inputs.force }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          ARGS="--date ${TARGET_DATE} --pool-file ${POOL_FILE} --output-meta /tmp/briefing-meta.json"
+          ARGS="--date ${TARGET_DATE} --lookback-days ${LOOKBACK_DAYS} --pool-dir .briefing-cache --output-meta /tmp/briefing-meta.json"
           if [ "$COLLECT_ONLY" = "true" ]; then
             ARGS="$ARGS --collect-only"
           fi
@@ -120,17 +138,18 @@ jobs:
             fs.appendFileSync(out, `generated=${meta.generated}\n`);
             fs.appendFileSync(out, `auth_expired=${Boolean(meta.authExpired)}\n`);
             fs.appendFileSync(out, `date=${meta.date}\n`);
+            fs.appendFileSync(out, `generated_dates=${(meta.generatedDates || []).join(", ")}\n`);
             fs.appendFileSync(out, `file_path=${meta.filePath || ""}\n`);
             fs.appendFileSync(out, `item_count=${meta.itemCount || 0}\n`);
             fs.appendFileSync(out, `has_affected_docs=${(meta.affectedDocs || []).length > 0}\n`);
           '
 
-      - name: Save updated daily article pool
+      - name: Save updated daily article pools
         if: always() && hashFiles('.briefing-cache/*.json') != ''
         uses: actions/cache/save@v4
         with:
           path: .briefing-cache
-          key: briefing-pool-${{ steps.mode.outputs.date }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: briefing-pool-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Notify when WeRead cookie expired
         if: steps.generate.outputs.auth_expired == 'true' && inputs.dry_run != true
@@ -157,17 +176,18 @@ jobs:
       - name: Commit and push daily briefing
         if: steps.generate.outputs.generated == 'true' && inputs.dry_run != true
         env:
+          GENERATED_DATES: ${{ steps.generate.outputs.generated_dates }}
           TARGET_DATE: ${{ steps.generate.outputs.date }}
-          TARGET_FILE: ${{ steps.generate.outputs.file_path }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$TARGET_FILE"
+          git add briefings/*.md
           if git diff --cached --quiet; then
             echo "No briefing changes to commit."
             exit 0
           fi
-          git commit -m "feat(briefing): 发布 ${TARGET_DATE} 深理工简报"
+          LABEL="${GENERATED_DATES:-$TARGET_DATE}"
+          git commit -m "feat(briefing): 发布 ${LABEL} 深理工简报"
           git push
 
       - name: Open issue when evergreen handbook docs may be affected
@@ -187,11 +207,11 @@ jobs:
             const fs = require("fs");
             const meta = JSON.parse(fs.readFileSync("/tmp/briefing-meta.json", "utf8"));
             const lines = [
-              `今日自动生成的深理工简报（\`${meta.filePath}\`）检测到以下可能影响常青手册的校园变动，请维护者抽空核对：`,
+              `今日自动生成的深理工简报（\`${(meta.generatedFiles || [meta.filePath]).join("`, `")}\`）检测到以下可能影响常青手册的校园变动，请维护者抽空核对：`,
               "",
               ...meta.affectedDocs.map(d => `- **${d.itemTitle}**：${d.note}（对应页面：\`${d.route}\`）`),
               "",
-              `日报文件：\`${meta.filePath}\``
+              `日报文件：\`${(meta.generatedFiles || [meta.filePath]).join("`, `")}\``
             ];
             console.log(lines.join("\n"));
           ')

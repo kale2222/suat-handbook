@@ -48,9 +48,11 @@ function escapeHtmlAttr(str) {
 function parseArgs(argv) {
   const args = {
     date: getBeijingDateString(new Date()),
+    lookbackDays: 0,
     urls: [],
     feedFiles: [],
     poolFile: "",
+    poolDir: "",
     collectOnly: false,
     dryRun: false,
     force: false,
@@ -62,6 +64,11 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === "--date" && argv[i + 1]) {
       args.date = argv[++i];
+    } else if (arg === "--lookback-days" && argv[i + 1]) {
+      const n = Number.parseInt(argv[++i], 10);
+      if (!Number.isNaN(n) && n >= 0 && n <= 14) {
+        args.lookbackDays = n;
+      }
     } else if (arg === "--urls" && argv[i + 1]) {
       args.urls.push(
         ...argv[++i]
@@ -73,6 +80,8 @@ function parseArgs(argv) {
       args.feedFiles.push(argv[++i]);
     } else if (arg === "--pool-file" && argv[i + 1]) {
       args.poolFile = argv[++i];
+    } else if (arg === "--pool-dir" && argv[i + 1]) {
+      args.poolDir = argv[++i];
     } else if (arg === "--collect-only") {
       args.collectOnly = true;
     } else if (arg === "--dry-run") {
@@ -101,6 +110,15 @@ function getBeijingDateString(dateInput) {
     month: "2-digit",
     day: "2-digit",
   }).format(d);
+}
+
+function buildDateWindow(endDate, lookbackDays) {
+  const dates = [];
+  const baseMs = Date.parse(`${endDate}T12:00:00+08:00`);
+  for (let offset = lookbackDays; offset >= 0; offset -= 1) {
+    dates.push(getBeijingDateString(new Date(baseMs - offset * 86400_000)));
+  }
+  return dates;
 }
 
 function decodeEntities(input) {
@@ -488,12 +506,18 @@ async function fetchWereadAccountArticles(account, cookie, targetDate, state) {
     const url = buildMpUrlFromReviewId(reviewId, account.bookId);
     // Fetch direct mp.weixin.qq.com page to get accurate publish date (`var ct = ...`) and full text
     const pageInfo = await fetchArticlePageBestEffort(url);
+    const resolvedTitle = pageInfo?.title || title;
+    const resolvedDate = pageInfo?.publishedDate || "";
+    const resolvedSource = cover.name || account.name;
+    console.log(
+      `[info] [WeRead] ${resolvedSource}: "${resolvedTitle}" (published=${resolvedDate || "unknown"})`
+    );
     collected.push({
-      title: pageInfo?.title || title,
+      title: resolvedTitle,
       url,
       reviewId,
-      sourceName: cover.name || account.name,
-      publishedDate: pageInfo?.publishedDate || "",
+      sourceName: resolvedSource,
+      publishedDate: resolvedDate,
       content: pageInfo?.content || htmlToPlainText(cover.digest || ""),
     });
   } catch (err) {
@@ -549,7 +573,7 @@ async function fetchArticlePageBestEffort(url) {
   }
 }
 
-async function collectArticles(args, state = { authExpired: false }) {
+async function collectArticles(args, state = { authExpired: false }, allowedDates = new Set([args.date])) {
   const rawArticles = [];
   const authHeader = process.env.BRIEFING_FEED_AUTH_HEADER || "";
   const wereadCookie = (process.env.BRIEFING_WEREAD_COOKIE || "").trim();
@@ -633,12 +657,12 @@ async function collectArticles(args, state = { authExpired: false }) {
     }
   }
 
-  // Filter strictly to target Beijing date & deduplicate by URL/title
+  // Filter strictly to target Beijing date window & deduplicate by URL/title
   const seen = new Set();
   const filtered = [];
   for (const item of rawArticles) {
     if (!item.title || !item.url) continue;
-    if (item.publishedDate !== args.date) continue;
+    if (!allowedDates.has(item.publishedDate)) continue;
 
     const dedupKey = `${item.url.split("#")[0]}::${item.title}`;
     if (seen.has(dedupKey)) continue;
@@ -1075,38 +1099,130 @@ function writeMeta(metaPath, meta) {
   );
 }
 
+function resolvePoolFile(args, day) {
+  if (args.poolDir) {
+    return path.join(args.poolDir, `${day}.json`);
+  }
+  if (args.poolFile && day === args.date) {
+    return args.poolFile;
+  }
+  return "";
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const targetFile = path.join(BRIEFINGS_DIR, `${args.date}.md`);
+  const dateWindow = buildDateWindow(args.date, args.lookbackDays);
+  const allowedDates = new Set(dateWindow);
 
-  if (!args.collectOnly && fs.existsSync(targetFile) && !args.force && !args.dryRun) {
-    console.log(
-      `[info] ${path.relative(REPO_ROOT, targetFile)} already exists. Pass --force to regenerate.`
-    );
-    writeMeta(args.outputMeta, {
-      date: args.date,
-      generated: false,
-      reason: "already_exists",
-      filePath: path.relative(REPO_ROOT, targetFile),
-      itemCount: 0,
-      affectedDocs: [],
-    });
-    return;
+  // Fast exit only when checking a single date whose briefing already exists
+  if (
+    !args.collectOnly &&
+    args.lookbackDays === 0 &&
+    !args.force &&
+    !args.dryRun
+  ) {
+    const singleFile = path.join(BRIEFINGS_DIR, `${args.date}.md`);
+    if (fs.existsSync(singleFile)) {
+      console.log(
+        `[info] ${path.relative(REPO_ROOT, singleFile)} already exists. Pass --force to regenerate.`
+      );
+      writeMeta(args.outputMeta, {
+        date: args.date,
+        generated: false,
+        reason: "already_exists",
+        filePath: path.relative(REPO_ROOT, singleFile),
+        generatedFiles: [],
+        generatedDates: [],
+        itemCount: 0,
+        affectedDocs: [],
+      });
+      return;
+    }
   }
 
-  const existingPool = loadArticlePool(args.poolFile, args.date);
+  console.log(
+    `[info] Date window: ${dateWindow[0]}..${dateWindow[dateWindow.length - 1]} (${dateWindow.length} day(s)), collectOnly=${args.collectOnly}`
+  );
+
   const collectState = { authExpired: false };
-  const freshArticles = await collectArticles(args, collectState);
-  const articles = mergeArticlePools(existingPool, freshArticles);
+  const freshArticles = await collectArticles(args, collectState, allowedDates);
 
-  if (args.poolFile) {
-    saveArticlePool(args.poolFile, args.date, articles);
-    console.log(
-      `[info] Pool updated (${args.poolFile}): existing=${existingPool.length}, fresh=${freshArticles.length}, merged=${articles.length}.`
+  const docsMap = scanEvergreenDocs();
+  const generatedFiles = [];
+  const generatedDates = [];
+  const allAffectedDocs = [];
+  let totalItems = 0;
+
+  for (const day of dateWindow) {
+    const poolFileForDay = resolvePoolFile(args, day);
+    const existingPool = loadArticlePool(poolFileForDay, day);
+    const freshForDay = freshArticles.filter((a) => a.publishedDate === day);
+    const articles = mergeArticlePools(existingPool, freshForDay);
+
+    if (poolFileForDay && (articles.length > 0 || day === args.date)) {
+      saveArticlePool(poolFileForDay, day, articles);
+      console.log(
+        `[info] Pool updated (${poolFileForDay}): existing=${existingPool.length}, fresh=${freshForDay.length}, merged=${articles.length}.`
+      );
+    }
+
+    if (args.collectOnly) {
+      totalItems += articles.length;
+      continue;
+    }
+
+    const targetFile = path.join(BRIEFINGS_DIR, `${day}.md`);
+    const allowOverwrite = args.force && day === args.date;
+    if (fs.existsSync(targetFile) && !allowOverwrite && !args.dryRun) {
+      console.log(
+        `[info] ${path.relative(REPO_ROOT, targetFile)} already exists; skipping ${day}.`
+      );
+      continue;
+    }
+
+    if (articles.length === 0) {
+      console.log(`[info] No articles published on ${day}. Skipping.`);
+      continue;
+    }
+
+    console.log(`[info] Summarizing ${articles.length} article(s) for ${day}...`);
+    const validUrls = new Set(articles.map((a) => a.url));
+    const digest = args.noLlm
+      ? buildFallbackSummary(day, articles)
+      : await summarizeWithLLM(day, articles, docsMap);
+
+    if (digest.skip_day) {
+      console.log(`[info] LLM marked ${day} as skip_day (no student-relevant items).`);
+      continue;
+    }
+
+    const { markdown, items, affectedDocs } = renderDailyBriefingMarkdown(
+      day,
+      digest,
+      validUrls,
+      docsMap
     );
-  }
 
-  console.log(`[info] Total ${articles.length} article(s) ready for ${args.date}.`);
+    if (!markdown) {
+      console.log(`[info] No valid items remained after validation for ${day}.`);
+      continue;
+    }
+
+    const relPath = path.relative(REPO_ROOT, targetFile);
+    if (args.dryRun) {
+      console.log(`\n===== DRY RUN OUTPUT (${day}) =====\n`);
+      console.log(markdown);
+    } else {
+      fs.mkdirSync(BRIEFINGS_DIR, { recursive: true });
+      fs.writeFileSync(targetFile, markdown, "utf8");
+      console.log(`[success] Generated ${relPath} with ${items.length} item(s).`);
+    }
+
+    generatedFiles.push(relPath);
+    generatedDates.push(day);
+    totalItems += items.length;
+    allAffectedDocs.push(...affectedDocs);
+  }
 
   if (args.collectOnly) {
     writeMeta(args.outputMeta, {
@@ -1115,84 +1231,29 @@ async function main() {
       reason: collectState.authExpired ? "auth_expired" : "collected_only",
       authExpired: collectState.authExpired,
       filePath: "",
-      itemCount: articles.length,
+      generatedFiles: [],
+      generatedDates: [],
+      itemCount: totalItems,
       affectedDocs: [],
     });
     return;
   }
 
-  if (articles.length === 0) {
-    console.log(`[info] No articles published on ${args.date}. Skipping.`);
-    writeMeta(args.outputMeta, {
-      date: args.date,
-      generated: false,
-      reason: collectState.authExpired ? "auth_expired" : "no_articles",
-      authExpired: collectState.authExpired,
-      filePath: "",
-      itemCount: 0,
-      affectedDocs: [],
-    });
-    return;
-  }
-
-  const docsMap = scanEvergreenDocs();
-  const validUrls = new Set(articles.map((a) => a.url));
-
-  const digest = args.noLlm
-    ? buildFallbackSummary(args.date, articles)
-    : await summarizeWithLLM(args.date, articles, docsMap);
-
-  if (digest.skip_day) {
-    console.log(`[info] LLM marked ${args.date} as skip_day (no student-relevant items).`);
-    writeMeta(args.outputMeta, {
-      date: args.date,
-      generated: false,
-      reason: "filtered_out",
-      filePath: "",
-      itemCount: 0,
-      affectedDocs: [],
-    });
-    return;
-  }
-
-  const { markdown, items, affectedDocs } = renderDailyBriefingMarkdown(
-    args.date,
-    digest,
-    validUrls,
-    docsMap
-  );
-
-  if (!markdown) {
-    console.log(`[info] No valid items remained after validation for ${args.date}.`);
-    writeMeta(args.outputMeta, {
-      date: args.date,
-      generated: false,
-      reason: "empty_after_validation",
-      filePath: "",
-      itemCount: 0,
-      affectedDocs: [],
-    });
-    return;
-  }
-
-  if (args.dryRun) {
-    console.log("\n===== DRY RUN OUTPUT =====\n");
-    console.log(markdown);
-  } else {
-    fs.mkdirSync(BRIEFINGS_DIR, { recursive: true });
-    fs.writeFileSync(targetFile, markdown, "utf8");
-    console.log(
-      `[success] Generated ${path.relative(REPO_ROOT, targetFile)} with ${items.length} item(s).`
-    );
-  }
-
+  const generated = generatedFiles.length > 0;
   writeMeta(args.outputMeta, {
-    date: args.date,
-    generated: true,
-    reason: "ok",
-    filePath: path.relative(REPO_ROOT, targetFile),
-    itemCount: items.length,
-    affectedDocs,
+    date: generatedDates[generatedDates.length - 1] || args.date,
+    generated,
+    reason: generated
+      ? "ok"
+      : collectState.authExpired
+        ? "auth_expired"
+        : "no_articles",
+    authExpired: collectState.authExpired,
+    filePath: generatedFiles[generatedFiles.length - 1] || "",
+    generatedFiles,
+    generatedDates,
+    itemCount: totalItems,
+    affectedDocs: allAffectedDocs,
   });
 }
 

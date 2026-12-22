@@ -49,6 +49,7 @@ jobs:
           BRIEFING_LLM_BASE_URL: ${{ secrets.BRIEFING_LLM_BASE_URL }}
           BRIEFING_LLM_MODEL: ${{ secrets.BRIEFING_LLM_MODEL }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
           INPUT_DATE: ${{ inputs.date }}
           INPUT_FORCE: ${{ inputs.force }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
@@ -56,6 +57,15 @@ jobs:
           ARGS="--output-meta /tmp/weekly-meta.json"
           if [ -n "$INPUT_DATE" ]; then
             ARGS="$ARGS --date $INPUT_DATE"
+          elif [ "$EVENT_NAME" = "schedule" ]; then
+            BJ_DOW=$(TZ=Asia/Shanghai date +%u)
+            BJ_HOUR=$(TZ=Asia/Shanghai date +%H)
+            if [ "$BJ_DOW" = "1" ] && [ "$((10#$BJ_HOUR))" -lt 10 ]; then
+              # 周日晚定时任务被延迟跨过零点到周一凌晨时，自动回退到周日日期
+              YESTERDAY=$(TZ=Asia/Shanghai date -d "yesterday" +%Y-%m-%d)
+              echo "Detected post-midnight weekly cron delay (Mon ${BJ_HOUR}:xx BJT), using Sunday: ${YESTERDAY}"
+              ARGS="$ARGS --date $YESTERDAY"
+            fi
           fi
           if [ "$INPUT_FORCE" = "true" ]; then
             ARGS="$ARGS --force"
