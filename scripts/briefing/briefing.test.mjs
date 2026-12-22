@@ -107,6 +107,12 @@ test("escapeMdxText escapes bare <, >, {, }, and & while preserving normal CJK",
   assert.equal(rendered.publishedDaily, true);
   const mdxBody = rendered.markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, "");
   assert.ok(mdxBody.includes('<div className="briefing-glance">'));
+  const glanceSection = mdxBody.split("<!-- truncate -->")[0];
+  assert.ok(
+    glanceSection.includes(
+      `<a href="${url}" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>`
+    )
+  );
   assert.ok(mdxBody.includes("### 费用 &lt;100 元的 &#123;实验室&#125; 通知"));
   assert.ok(
     mdxBody.includes("单次费用 &lt;100 元，须填写 &#123;学号&#125; 与 &lt;学院&gt; 信息。")
@@ -548,6 +554,12 @@ test("Weekly reader merges JSON (including publishedDaily: false) + legacy MD fa
       sources.validUrls
     );
     assert.ok(rendered.markdown.includes("briefing-glance briefing-glance--weekly"));
+    const weeklyGlance = rendered.markdown.split("<!-- truncate -->")[0];
+    assert.ok(
+      weeklyGlance.includes(
+        `<a href="${sharedUrl}" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>`
+      )
+    );
     assert.ok(rendered.markdown.includes("合成生物学院发表 Science 论文"));
     assert.ok(rendered.markdown.includes("深理工跨年草坪音乐节"));
     assert.ok(

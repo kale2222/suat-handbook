@@ -415,6 +415,14 @@ html[data-theme='dark'] .briefing-filter-pill--active {
   color: var(--ifm-color-emphasis-700);
   font-size: 0.9rem;
 }
+.briefing-glance-source a {
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.briefing-glance-source a:hover {
+  text-decoration: underline;
+}
 
 .briefing-glance--weekly {
   border-left-color: var(--suat-weekly-accent);

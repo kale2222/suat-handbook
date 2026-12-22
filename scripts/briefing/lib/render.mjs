@@ -332,8 +332,11 @@ export function renderDailyBriefingMarkdown(
     const shortTag = DAILY_SECTION_META[item.section].shortTag;
     const timeHint = item.timeOrDeadline ? `（${item.timeOrDeadline}）` : "";
     const shortSource = shortenSourceName(item.sourceName);
+    const sourceLink = item.sourceUrl
+      ? ` · <a href="${escapeHtmlAttr(item.sourceUrl)}" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>`
+      : "";
     lines.push(
-      `<li><span className="briefing-glance-tag">【${shortTag}】</span>${escapeMdxText(item.quickLabel)}${escapeMdxText(timeHint)} <span className="briefing-glance-source">· ${escapeMdxText(shortSource)}</span></li>`
+      `<li><span className="briefing-glance-tag">【${shortTag}】</span>${escapeMdxText(item.quickLabel)}${escapeMdxText(timeHint)} <span className="briefing-glance-source">· ${escapeMdxText(shortSource)}${sourceLink}</span></li>`
     );
   }
 
@@ -488,8 +491,11 @@ export function renderWeeklyMarkdown(
     const shortTag = WEEKLY_SECTION_META[item.section].shortTag;
     const timeHint = item.timeOrDeadline ? `（${item.timeOrDeadline}）` : "";
     const shortSource = shortenSourceName(item.sourceName);
+    const sourceLink = item.sourceUrl
+      ? ` · <a href="${escapeHtmlAttr(item.sourceUrl)}" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>`
+      : "";
     lines.push(
-      `<li><span className="briefing-glance-tag">【${shortTag}】</span>${escapeMdxText(item.quickLabel)}${escapeMdxText(timeHint)} <span className="briefing-glance-source">· ${escapeMdxText(shortSource)}</span></li>`
+      `<li><span className="briefing-glance-tag">【${shortTag}】</span>${escapeMdxText(item.quickLabel)}${escapeMdxText(timeHint)} <span className="briefing-glance-source">· ${escapeMdxText(shortSource)}${sourceLink}</span></li>`
     );
   }
 
