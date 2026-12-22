@@ -120,7 +120,13 @@ const config: Config = {
           lastmod: "date",
           changefreq: "weekly",
           priority: 0.5,
-          ignorePatterns: ["/search", "/search/**"],
+          ignorePatterns: [
+            "/search",
+            "/search/**",
+            "/docs/校园生活/深理工就读体验",
+            "/docs/学业指南/深理工本科专业分流指南",
+            "/docs/学业指南/深圳理工大学硕博联合培养指南",
+          ],
         },
         theme: {
           customCss: "./src/css/custom.css",

@@ -22,6 +22,20 @@ export default function DocItemMetadataWrapper(props: Props): ReactNode {
   const canonicalUrl = `${siteUrl}${metadata.permalink}`;
   const dateModified = toIsoDate(metadata.lastUpdatedAt);
 
+  const rawNoindex = (frontMatter as { noindex?: unknown }).noindex;
+  const isNoindex = rawNoindex === true;
+
+  if (isNoindex) {
+    return (
+      <>
+        <DocItemMetadata {...props} />
+        <Head>
+          <meta name="robots" content="noindex, follow" />
+        </Head>
+      </>
+    );
+  }
+
   const rawContributors = (frontMatter as { contributors?: unknown }).contributors;
   const contributors = Array.isArray(rawContributors)
     ? rawContributors.filter((item): item is string => typeof item === "string" && item.trim().length > 0)

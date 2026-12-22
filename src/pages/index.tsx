@@ -1,6 +1,7 @@
 import type { ReactNode, CSSProperties } from "react";
 import clsx from "clsx";
 import Link from "@docusaurus/Link";
+import Head from "@docusaurus/Head";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import { usePluginData } from "@docusaurus/useGlobalData";
 import Layout from "@theme/Layout";
@@ -171,10 +172,78 @@ function RecentBriefingsSection() {
   );
 }
 
+const homepageFaqs = [
+  {
+    question: "深圳理工大学有统一的学生手册或校园指南吗？",
+    answer:
+      "学校官方按业务分模块在官网、信息公开网与服务平台发布制度与办事通知；在此之外，深理工在校学生开源共建了非官方的「SUAT 手册（深理工手册）」，一站式汇总校园卡、电费、校园网 eduroam、先进院接驳车、书院宿舍、食堂、校医院医保、科研轮转与绩点换算等实用攻略，并提供每日/每周校园简报。",
+  },
+  {
+    question: "SUAT 手册与深圳理工大学官网有什么区别？",
+    answer:
+      "SUAT 手册是由深圳理工大学（SUAT）学生自发维护的开源校园百科，与学校官网（suat-sz.edu.cn）定位互补：官网发布权威校规与正式通知，SUAT 手册侧重汇总高频实操流程、学长学姐真实经验与每日校园动态速览，并在文中明确标注信息更新时间与来源。",
+  },
+  {
+    question: "SUAT 手册主要包含哪些内容板块？",
+    answer:
+      "全站分为两大核心板块：一是「深理工简报」，每晚自动汇总校园活动、讲座与通知日报，每周日发布精选周报；二是「常青手册」，涵盖办事指南、校园生活、学业指南与新生指南四大目录。",
+  },
+  {
+    question: "手册内容多久更新一次？如何参与纠错或投稿？",
+    answer:
+      "深理工简报按日/周持续更新，常青手册由在校同学随校内政策与设施变动持续修订并在页脚记录贡献者与最后更新时间。任何同学都可以通过 GitHub Issues、Pull Request 或文档内的建议收集表提交线索与勘误。",
+  },
+];
+
+function HandbookFaqSection() {
+  return (
+    <section className={clsx("container", styles.section)}>
+      <div className={styles.aboutCard}>
+        <div className={styles.aboutHeader}>
+          <Heading as="h2" className={styles.sectionTitle}>
+            💡 关于 SUAT 手册（深圳理工大学学生百科）
+          </Heading>
+          <p className={styles.aboutLead}>
+            <strong>SUAT 手册（深理工手册）</strong>
+            是由深圳理工大学（SUAT）在校学生开源共建的非官方校园百科与信息聚合站，与学校官网互补：集中整理校内办事流程、书院宿舍、食堂交通、学业科研经验，以及每日/每周深理工校园简报。
+          </p>
+        </div>
+        <div className={styles.faqList}>
+          {homepageFaqs.map(({ question, answer }) => (
+            <details key={question} className={styles.faqItem}>
+              <summary className={styles.faqQuestion}>{question}</summary>
+              <p className={styles.faqAnswer}>{answer}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function Home(): ReactNode {
   const { siteConfig } = useDocusaurusContext();
+  const faqJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: homepageFaqs.map(({ question, answer }) => ({
+      "@type": "Question",
+      name: question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: answer,
+      },
+    })),
+  };
+
   return (
-    <Layout title="深理工简报与常青手册" description={siteConfig.tagline}>
+    <Layout
+      title="深圳理工大学学生手册与校园简报"
+      description={siteConfig.tagline}
+    >
+      <Head>
+        <script type="application/ld+json">{JSON.stringify(faqJsonLd)}</script>
+      </Head>
       <HomepageHeader />
       <main>
         <CampusRadar />
@@ -213,6 +282,7 @@ export default function Home(): ReactNode {
             ))}
           </div>
         </section>
+        <HandbookFaqSection />
         <VisitorCounters />
       </main>
     </Layout>

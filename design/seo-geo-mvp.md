@@ -1,52 +1,72 @@
-# SUAT 手册 SEO & GEO（AI 搜索优化）MVP 实验方案与基线记录
+# SUAT 手册 SEO & GEO（AI 搜索优化）增长全案与实验记录
 
-> 目标：以 `https://suat-handbook.netlify.app/` 为真实实验载体，通过可量化的「基线（T0）→ 技术与内容改造 → 复测（T1/T2）」闭环，验证传统 SEO（Google 自然排名、CTR、站点品牌展示）与 GEO/AEO（Google AI 概览、Perplexity、ChatGPT Search、DeepSeek/Kimi 联网引用率）的实际效果。
+> 目标：以 `https://suat-handbook.netlify.app/` 为真实线上增长实验载体，同时优化 **传统 SEO（Google / Bing 自然排名、CTR、站点品牌展示）** 与 **GEO / AEO（Google AI 概览、ChatGPT Search、Perplexity、DeepSeek / Kimi 联网引用率）**，形成可量化、可复盘的 4 周增长闭环。
 
 ---
 
-## 1. 实验假设与阶段划分
+## 1. 核心定位与根因诊断（2026-12-22 实测）
 
-### 阶段一：技术层 SEO + GEO 基础设施（已完成实施）
+- **现状**：Google 搜索「深圳理工大学手册」时，本站点自然结果已排在 **第 2 名**，但顶部 **Google AI 概览** 仍回答「深圳理工大学目前没有单一公开汇总的‘全校统一手册’网页」，且自然结果顶部站点名仍显示为 `Netlify`。
+- **生态位策略**：不与 `suat-sz.edu.cn` 官方站争抢「官方校规手册」定义，而是明确卡位 **「深圳理工大学（SUAT）学生开源共建的非官方校园百科与每日简报（与官网互补）」**。
+- **四大瓶颈**：
+  1. 站外多源共识（Brand Mentions & Backlinks）极薄，且挂在 `*.netlify.app` 二级域名下，影响 AI 权威度筛选与站点名覆盖；
+  2. 首页近期更新为简报入口后 `<title>` 丢失了「深圳理工大学」全称，且缺少直接回答「是否有统一手册」的实体定义块与 `FAQPage`；
+  3. 3 篇未完成占位页与纯 PDF 指南页拉低整站正文信息密度；
+  4. Bing Webmaster Tools 尚未打通（直接影响 ChatGPT Search 检索源）。
 
-1. **站点实体与品牌名修正（解决 Google 显示站点名为 `Netlify` 的问题）**
-   - 在 `docusaurus.config.ts` 注入 `WebSite` JSON-LD（`name: "SUAT 手册"`、`alternateName: ["深理工手册", "深圳理工大学学生百科", "SUAT Handbook"]`）与 `og:site_name`。
-2. **文档级结构化数据（增强搜索引擎与 AI 抽取准确度）**
-   - 通过 `src/theme/DocItem/Metadata/index.tsx` 为全站文档自动注入 `Article` + `BreadcrumbList` JSON-LD（含 `headline`、`description`、`dateModified`、`author`、`publisher`）。
-3. **AI 索引友好规范**
-   - 在 `static/robots.txt` 显式放行搜索型 AI 爬虫（`OAI-SearchBot`、`ChatGPT-User`、`PerplexityBot`、`Claude-SearchBot`、`Google-Extended`）。
-   - 新增 `scripts/generate-llms-txt.mjs` 并在 `npm run build` 前自动生成 `static/llms.txt`，供 AI Agent/搜索引擎一键读取站点结构与页面摘要。
-4. **核心页面 TDK 补全**
-   - 为 12 篇高搜索意图核心文档补齐 `description` frontmatter（自然包含「深圳理工大学 / 深理工 / SUAT」实体词）。
+---
 
-### 阶段二：内容层 GEO 改造（A/B 对照实验，待开展）
+## 2. 四周增长执行路线图
 
-选取 **5 篇实验组文档** 进行 Answer-First 结构化改写（首段 100~150 字直接给可引用结论、问题式 H2/H3 小标题、关键信息表格化、明确时间与官方/学生经验来源），其余文档保持原状作为**对照组**：
+### 第 1 周：技术止血 + 着陆页与 AI 索引通道（代码侧已完成）
 
-- 实验组候选 5 篇：
+- [x] 修复首页 `<title>` 为 `深圳理工大学学生手册与校园简报 | SUAT 手册`（[src/pages/index.tsx](../src/pages/index.tsx)）
+- [x] 首页新增「关于 SUAT 手册」实体定义段 + 4 条高频 FAQ 折叠区 + 同步注入 `FAQPage` JSON-LD；同步强化 [docs/深理工手册/index.md](../docs/深理工手册/index.md) 开篇实体定义
+- [x] 补全全站 32 篇文档 `description` frontmatter；丰富 `docs/办事指南/index.md` 目录页
+- [x] 为 3 篇未完成占位页（`深理工就读体验`、`深理工本科专业分流指南`、`深圳理工大学硕博联合培养指南`）加 `noindex: true` 并从 `sitemap.xml` 与 `llms.txt` 排除（通过 [DocItem/Metadata/index.tsx](../src/theme/DocItem/Metadata/index.tsx)）
+- [x] 为 `briefings/` 简报页增强 `BlogPosting` JSON-LD（[BlogPostPage/StructuredData/index.tsx](../src/theme/BlogPostPage/StructuredData/index.tsx)）
+- [x] 升级 [scripts/generate-llms-txt.mjs](../scripts/generate-llms-txt.mjs)：`llms.txt` 纳入最新简报并自动生成全量纯文本知识库 `static/llms-full.txt`
+- [ ] 在网络可达时完成 **Bing Webmaster Tools** 从 GSC 一键导入（打通 ChatGPT Search + 国内必应）
+
+### 第 2 周：内容层 GEO 改造（A/B 对照实验 + 内链飞轮）
+
+- 选取 **5 篇实验组文档** 按 Answer-First 模板改写（首段 100~150 字 TL;DR 结论 + 问题式 H2/H3 标题 + 关键参数表格 + 时间与来源标注），其余文档保持原状作对照组：
   1. `docs/校园生活/书院及宿舍生活.md`
   2. `docs/办事指南/先进院接驳车时间表.md`
   3. `docs/办事指南/校园快递指南.md`
   4. `docs/学业指南/绩点换算方式.md`
   5. `docs/学业指南/本科-科研轮转指南.md`
+- 把 3 篇纯 PDF 页（`校园网及eduroam连接`、`深圳理工大学服务平台`、`零信任VPN操作指引`）的核心步骤提炼为 HTML 正文清单，PDF 保留为官方原件下载。
+- 在每日简报流水线里为高频校内实体（宿舍、医保、接驳车、校园网、快递、电费）自动补充指向常青手册的站内锚文本链接。
+
+### 第 3 周：站外共识与实体权威破局（攻克 Google AI 概览的关键）
+
+- 在知乎、B站专栏、小红书、GitHub Awesome 高校手册清单等高权重第三方平台发布 3~5 篇高信息量内容并自然引用「SUAT 手册（深圳理工大学学生手册）」网址，建立跨域名实体共现。
+- 评估并迁移至独立自定义域名（如 `suat-handbook.org` / `suat.wiki`），配 Netlify 301 全量跳转 + GSC「地址更改」，彻底去掉 `Netlify` 站点名限制。
+
+### 第 4 周：数据复盘与迭代闭环
+
+- 拉取 GSC（展示 / 点击 / CTR / 收录）+ PostHog 站内搜索 `site_search` 零结果词 + 18 词 AI 引用率前后对比，沉淀为作品集案例报告。
 
 ---
 
-## 2. 核心观测指标
+## 3. 核心观测指标
 
 | 维度 | 指标 | 数据来源 |
 | --- | --- | --- |
 | 传统 SEO | Google 已收录页数 / 展示量 / 点击量 / CTR / 平均排名 | Google Search Console |
 | 品牌展示 | Google 搜索结果顶部 Site Name 是否由 `Netlify` 更新为 `SUAT 手册` | Google 隐身搜索实测 |
-| GEO / AEO | **Google AI 概览（AI Overviews）引用率**（出现 `suat-handbook.netlify.app` 的词数 / 触发 AI 概览总词数） | Google 隐身搜索实测 |
-| GEO / AEO | **独立 AI 搜索引用率**（Perplexity / ChatGPT Search / Kimi / DeepSeek 联网） | 手动抽测记录 |
+| GEO / AEO | **Google AI 概览（AI Overviews）引用率**（出现本站点引用的词数 / 触发 AI 概览总词数） | Google 隐身搜索实测 |
+| GEO / AEO | **独立 AI 搜索引用率**（ChatGPT Search / Perplexity / DeepSeek / Kimi 联网） | 双周抽测记录 |
+| 需求挖掘 | 站内搜索零结果词（Zero-result Queries）转化新文档数 | PostHog `site_search` |
 
 ---
 
-## 3. 目标测试词与基线记录表（T0 vs T1）
+## 4. 目标测试词与基线记录表（T0 vs T1 vs T2）
 
-- **T0 基线记录日期**：`2026-12-18`（技术层 MVP 部署上线前；仅完成 GSC 验证、sitemap 提交与首页 title 更新）
-- **T1 复测计划日期**：`2027-01-01`（部署 2 周后）
-- **T2 复测计划日期**：`2027-01-15`（完成阶段二 5 篇内容 GEO 改写 2 周后）
+- **T0 基线记录日期**：`2026-12-18`（2026-12-22 复核「深圳理工大学手册」状态一致）
+- **T1 复测计划日期**：`2027-01-05`（第 1 周上线 + 第 2 周内容改造后 2 周）
+- **T2 复测计划日期**：`2027-01-19`（第 3 周站外共识 / 独立域名动作后 2 周）
 
 ### A. 品牌与总览词
 
@@ -83,9 +103,9 @@
 
 ---
 
-## 4. 阶段复盘记录（待 T1/T2 补充）
+## 5. 阶段复盘记录（待 T1/T2 补充）
 
 - **GSC 核心数据对比**（展示量 / 点击量 / CTR / 已收录页数）：待 T1 填写
 - **AI 引用率变化**：待 T1 填写
 - **实验组 vs 对照组差异分析**：待 T2 填写
-- **可沉淀的结论与下一步动作**：（例如是否绑定独立域名以彻底脱离 `netlify.app` 二级域名权重限制）
+- **站内零结果搜索词转化记录**：待 T1/T2 填写

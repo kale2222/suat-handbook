@@ -244,6 +244,52 @@
   font-size: 0.9rem;
 }
 
+/* —— 实体说明与 FAQ 折叠区 —— */
+.aboutCard {
+  padding: 1.4rem 1.5rem;
+  background: var(--ifm-card-background-color);
+  border: 1px solid var(--suat-hairline);
+  border-radius: var(--ifm-card-border-radius);
+}
+
+.aboutHeader {
+  margin-bottom: 1rem;
+}
+
+.aboutLead {
+  margin: 0.35rem 0 0;
+  color: var(--ifm-color-emphasis-700);
+  font-size: 0.94rem;
+  line-height: 1.7;
+}
+
+.faqList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.faqItem {
+  border: 1px solid var(--suat-hairline);
+  border-radius: 8px;
+  padding: 0.7rem 1rem;
+  background: var(--suat-callout-bg);
+}
+
+.faqQuestion {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.94rem;
+  color: var(--ifm-font-color-base);
+}
+
+.faqAnswer {
+  margin: 0.55rem 0 0;
+  color: var(--ifm-color-emphasis-700);
+  font-size: 0.9rem;
+  line-height: 1.68;
+}
+
 @media screen and (max-width: 768px) {
   .sectionHeader {
     flex-direction: column;
