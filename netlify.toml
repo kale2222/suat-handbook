@@ -8,3 +8,23 @@ GIT_DEPTH = "0"
 [functions]
 directory = "netlify/functions"
 node_bundler = "esbuild"
+
+[[redirects]]
+from = "/docs/新生指南/深理工基础课程学习"
+to = "/docs/学业指南/深理工基础课程学习"
+status = 301
+
+[[redirects]]
+from = "/docs/新生指南/课程学习资源推荐及建议"
+to = "/docs/学业指南/课程学习资源推荐及建议"
+status = 301
+
+[[redirects]]
+from = "/docs/学业指南/零信任VPN操作指引"
+to = "/docs/办事指南/零信任VPN操作指引"
+status = 301
+
+[[redirects]]
+from = "/docs/校园生活/深理工就读体验"
+to = "/docs/新生指南/深理工就读体验"
+status = 301

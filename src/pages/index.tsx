@@ -17,28 +17,28 @@ import styles from "./index.module.css";
 // 映射依据见 design/DESIGN-decision.md「分类 → 贴纸色映射」。
 const categories = [
   {
-    title: "🏃 办事指南",
-    description: "校园卡、电费、校园网、快递、打印与交通等实用指引",
+    title: "🎓 新生启程",
+    description: "入学 Checklist、军训攻略、自我介绍与真实就读体验",
+    to: "/docs/新生指南",
+    color: "#62aef0",
+  },
+  {
+    title: "🛠️ 办事与工具",
+    description: "服务平台、卡证办理、校园网、电费、快递打印与 AI 工具",
     to: "/docs/办事指南",
     color: "#dd5b00",
   },
   {
-    title: "🍜 校园生活",
-    description: "食堂、宿舍、社团、医疗与心理资源，了解真实校园生活",
+    title: "🍜 校园生活与出行",
+    description: "干饭、书院宿舍改造、多校区交通、医保 AED 与社团活动",
     to: "/docs/校园生活",
     color: "#1aae39",
   },
   {
-    title: "📚 学业指南",
-    description: "专业分流、科研轮转、绩点换算与联合培养经验",
+    title: "📚 学业与科研",
+    description: "大一基础课、学习资源、四六级、科研轮转、绩点与专业分流",
     to: "/docs/学业指南",
     color: "#2a9d99",
-  },
-  {
-    title: "🎓 新生指南",
-    description: "基础课程、学习资源、军训与新生自我介绍指南",
-    to: "/docs/新生指南",
-    color: "#62aef0",
   },
 ];
 

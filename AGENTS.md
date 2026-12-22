@@ -17,7 +17,7 @@
 
 ## Content And UI Conventions
 
-- `sidebars.ts` autogenerates navigation from `docs/`; category labels and order come from each `_category_.json`. The current top-level order is `深理工手册`, `办事指南`, `校园生活`, `学业指南`, `新生指南`, `致谢`.
+- `sidebars.ts` autogenerates navigation from `docs/`; category labels and order come from each `_category_.json`. The current top-level order is `深理工手册`, `🎓 新生启程` (`新生指南`), `🛠️ 办事与工具` (`办事指南`), `🍜 校园生活与出行` (`校园生活`), `📚 学业与科研` (`学业指南`), `致谢`.
 - Every document should include `contributors: [name, ...]` frontmatter. `src/theme/DocItem/Footer/index.tsx` is a swizzled footer that renders this nonstandard field; preserve that behavior when changing or upgrading the theme.
 - `/` is the custom homepage in `src/pages/index.tsx`; `/docs/深理工手册` is the handbook landing document. Sidebar discovery does not add entries to its `常用功能` list: add those links manually and keep the `.md` suffix on cross-directory Markdown links.
 - Put article images under the category's `images/` directory and prefer WebP. There is no repository image-conversion script; do not invent or claim an automated conversion step.
