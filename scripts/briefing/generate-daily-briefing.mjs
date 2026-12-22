@@ -4,8 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   buildDateWindow,
+  callChatCompletionsWithRetry,
   decodeEntities,
-  extractJsonObject,
   fetchWithTimeout,
   getBeijingDateString,
   htmlToPlainText,
@@ -710,40 +710,21 @@ ${docsList}
     content: a.content,
   }));
 
-  const res = await fetchWithTimeout(
-    `${baseUrl}/chat/completions`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
+  return callChatCompletionsWithRetry({
+    apiKey,
+    baseUrl,
+    model,
+    temperature: 0.2,
+    timeoutMs: 120000,
+    maxAttempts: 3,
+    messages: [
+      { role: "system", content: systemPrompt },
+      {
+        role: "user",
+        content: `目标日期：${date}\n请处理以下 ${enrichedArticles.length} 篇公众号推文：\n\n${JSON.stringify(userPayload, null, 2)}`,
       },
-      body: JSON.stringify({
-        model,
-        temperature: 0.2,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: systemPrompt },
-          {
-            role: "user",
-            content: `目标日期：${date}\n请处理以下 ${enrichedArticles.length} 篇公众号推文：\n\n${JSON.stringify(userPayload, null, 2)}`,
-          },
-        ],
-      }),
-    },
-    60000
-  );
-
-  if (!res.ok) {
-    const errBody = await res.text().catch(() => "");
-    throw new Error(`LLM API HTTP ${res.status}: ${errBody.slice(0, 400)}`);
-  }
-
-  const data = await res.json();
-  const content = data.choices?.[0]?.message?.content;
-  if (!content) throw new Error("LLM returned empty content.");
-
-  return extractJsonObject(content);
+    ],
+  });
 }
 
 export function buildFallbackSummary(date, articles) {

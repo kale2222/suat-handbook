@@ -4,10 +4,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   addDays,
+  callChatCompletionsWithRetry,
   cleanOptionalField,
   decodeEntities,
-  extractJsonObject,
-  fetchWithTimeout,
   getBeijingDateString,
   getIsoWeekLabel,
   normalizeDateOrNull,
@@ -379,39 +378,21 @@ async function summarizeWeeklyWithLLM(
     sourceUrl: item.sourceUrl,
   }));
 
-  const res = await fetchWithTimeout(
-    `${baseUrl}/chat/completions`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
+  return callChatCompletionsWithRetry({
+    apiKey,
+    baseUrl,
+    model,
+    temperature: 0.2,
+    timeoutMs: 120000,
+    maxAttempts: 3,
+    messages: [
+      { role: "system", content: systemPrompt },
+      {
+        role: "user",
+        content: `统计周期：${startDate} 至 ${endDate}（${weekLabel}）\n以下为本周来自 ${weeklySources.days.length} 天记录、去重后共 ${payload.length} 条校园简报条目：\n\n${JSON.stringify(payload, null, 2)}`,
       },
-      body: JSON.stringify({
-        model,
-        temperature: 0.2,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: systemPrompt },
-          {
-            role: "user",
-            content: `统计周期：${startDate} 至 ${endDate}（${weekLabel}）\n以下为本周来自 ${weeklySources.days.length} 天记录、去重后共 ${payload.length} 条校园简报条目：\n\n${JSON.stringify(payload, null, 2)}`,
-          },
-        ],
-      }),
-    },
-    60000
-  );
-
-  if (!res.ok) {
-    const errBody = await res.text().catch(() => "");
-    throw new Error(`LLM API HTTP ${res.status}: ${errBody.slice(0, 400)}`);
-  }
-
-  const data = await res.json();
-  const content = data.choices?.[0]?.message?.content;
-  if (!content) throw new Error("LLM returned empty content.");
-  return extractJsonObject(content);
+    ],
+  });
 }
 
 export function buildOfflineWeeklyFallback(weeklySources, endDate = "") {

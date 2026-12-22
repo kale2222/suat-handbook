@@ -174,6 +174,99 @@ export function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export async function callChatCompletionsWithRetry({
+  apiKey,
+  baseUrl,
+  model,
+  messages,
+  temperature = 0.2,
+  timeoutMs = 120000,
+  maxAttempts = 3,
+}) {
+  const endpoint = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
+  let host = endpoint;
+  try {
+    host = new URL(endpoint).host;
+  } catch {
+    // keep raw endpoint label
+  }
+
+  let useJsonMode = true;
+  let lastError;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const started = Date.now();
+    console.log(
+      `[info] [LLM] POST ${host} model=${model} jsonMode=${useJsonMode} (attempt ${attempt}/${maxAttempts})...`
+    );
+
+    const payload = {
+      model,
+      temperature,
+      messages,
+      ...(useJsonMode ? { response_format: { type: "json_object" } } : {}),
+    };
+
+    try {
+      const res = await fetchWithTimeout(
+        endpoint,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify(payload),
+        },
+        timeoutMs
+      );
+
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => "");
+        if (res.status === 400 && useJsonMode && /response_format|json_object/i.test(errBody)) {
+          console.warn("[warn] [LLM] Provider rejected response_format=json_object; retrying without it.");
+          useJsonMode = false;
+          continue;
+        }
+        const retryable = [408, 429, 500, 502, 503, 504].includes(res.status);
+        lastError = new Error(`LLM API HTTP ${res.status}: ${errBody.slice(0, 400)}`);
+        if (retryable && attempt < maxAttempts) {
+          const waitMs = 3000 * attempt;
+          console.warn(`[warn] [LLM] HTTP ${res.status}, retrying in ${waitMs / 1000}s...`);
+          await sleep(waitMs);
+          continue;
+        }
+        throw lastError;
+      }
+
+      const data = await res.json();
+      const content = data.choices?.[0]?.message?.content;
+      if (!content) {
+        throw new Error("LLM returned empty content.");
+      }
+
+      const elapsedSec = ((Date.now() - started) / 1000).toFixed(1);
+      console.log(`[info] [LLM] Completed in ${elapsedSec}s.`);
+      return extractJsonObject(content);
+    } catch (err) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isTransient =
+        err?.name === "AbortError" ||
+        /aborted|timeout|network|fetch failed|ECONNRESET|ETIMEDOUT/i.test(msg);
+      if (isTransient && attempt < maxAttempts) {
+        const waitMs = 3000 * attempt;
+        console.warn(`[warn] [LLM] Attempt ${attempt} failed (${msg}); retrying in ${waitMs / 1000}s...`);
+        await sleep(waitMs);
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  throw lastError || new Error("LLM call failed after retries.");
+}
+
 export function shortenSourceName(name) {
   return String(name || "").replace(/^深圳理工大学(?!$)/, "");
 }
