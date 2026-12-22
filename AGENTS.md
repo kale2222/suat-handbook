@@ -10,7 +10,7 @@
 
 - Use Node 20+ and npm; `package-lock.json` is authoritative. On Apple Silicon, check `arch` before installing/rebuilding native dependencies such as `sharp`; use `arch -arm64` only if the shell is running under Rosetta.
 - `npm start` runs the development server at `http://localhost:3000`; `npm run serve` previews the production output.
-- For Markdown-only changes, run `npm run build`. For TypeScript/TSX changes, run `npm run typecheck` and then `npm run build`. For briefing pipeline or Netlify Function changes, also run `node --test scripts/briefing/briefing.test.mjs netlify/functions/views.test.mjs`.
+- For Markdown-only changes, run `npm run build`. For TypeScript/TSX changes, run `npm run typecheck` and then `npm run build`. For briefing pipeline or Netlify Function changes, also run `node --test scripts/briefing/briefing.test.mjs scripts/tests/views.test.mjs`.
 - The production build is the link check: `docusaurus.config.ts` sets `onBrokenLinks: "throw"`. Dev mode uses a placeholder last-updated timestamp; use a production build/serve when validating Git-derived dates.
 - If config/plugin changes cause `@generated/...` resolution errors, run `npm run clear` before retrying.
 - `./scripts/release.sh <version> <description>` edits `CHANGELOG.md`, commits, tags, and pushes immediately. Run it only when a release was explicitly requested.

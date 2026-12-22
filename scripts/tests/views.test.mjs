@@ -10,7 +10,7 @@ import handler, {
   BASE_SITE_UV,
   MAX_TRACKED_PAGES,
   normalizePath,
-} from "./views.ts";
+} from "../../netlify/functions/views.ts";
 
 const PROD_ORIGIN = "https://suat-handbook.netlify.app";
 const BROWSER_UA =
