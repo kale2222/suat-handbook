@@ -23,7 +23,7 @@
 
 ## 🎓 新生启程
 
-- [新生启程](https://suat-handbook.netlify.app/docs/%E6%96%B0%E7%94%9F%E6%8C%87%E5%8D%97/): 深圳理工大学（深理工，SUAT）新生启程总览：提供新生入学 Checklist、军训攻略、新生自我介绍指南与真实就读体验，并直达学业与科研指南。
+- [新生启程](https://suat-handbook.netlify.app/docs/%E6%96%B0%E7%94%9F%E6%8C%87%E5%8D%97/): 深圳理工大学（深理工，SUAT）新生启程总览：提供新生入学 Checklist、军训攻略与新生自我介绍指南，并直达学业与科研指南。
 - [新生入学 Checklist](https://suat-handbook.netlify.app/docs/%E6%96%B0%E7%94%9F%E6%8C%87%E5%8D%97/%E6%96%B0%E7%94%9F%E5%85%A5%E5%AD%A6Checklist): 深圳理工大学（深理工，SUAT）本科新生入学 Checklist：按录取后出发前、报到当天、入学第一周、学期初进阶四阶段梳理必办事项与直达攻略。
 - [军训攻略](https://suat-handbook.netlify.app/docs/%E6%96%B0%E7%94%9F%E6%8C%87%E5%8D%97/%E5%86%9B%E8%AE%AD%E6%94%BB%E7%95%A5): 深圳理工大学（深理工，SUAT）本科新生军训攻略：整理发型要求、训练内容、必备物品清单与学长学姐实战经验。
 - [新生自我介绍指南](https://suat-handbook.netlify.app/docs/%E6%96%B0%E7%94%9F%E6%8C%87%E5%8D%97/%E6%96%B0%E7%94%9F%E8%87%AA%E6%88%91%E4%BB%8B%E7%BB%8D%E6%8C%87%E5%8D%97): 深圳理工大学（深理工，SUAT）本科新生自我介绍实用框架与技巧，帮助新生在破冰、书院活动与社团面试中自然表达自己。
@@ -57,7 +57,7 @@
 
 ## 📚 学业与科研
 
-- [学业指南](https://suat-handbook.netlify.app/docs/%E5%AD%A6%E4%B8%9A%E6%8C%87%E5%8D%97/): 深圳理工大学（深理工，SUAT）学业指南目录：汇总大一基础课程、学习资源推荐、大学英语四六级、本科科研轮转、绩点 GPA 换算、专业分流与硕博联合培养指南。
+- [学业指南](https://suat-handbook.netlify.app/docs/%E5%AD%A6%E4%B8%9A%E6%8C%87%E5%8D%97/): 深圳理工大学（深理工，SUAT）学业指南目录：汇总大一基础课程、学习资源推荐、大学英语四六级、本科科研轮转与绩点 GPA 换算指南。
 - [本科-科研轮转指南](https://suat-handbook.netlify.app/docs/%E5%AD%A6%E4%B8%9A%E6%8C%87%E5%8D%97/%E6%9C%AC%E7%A7%91-%E7%A7%91%E7%A0%94%E8%BD%AE%E8%BD%AC%E6%8C%87%E5%8D%97): 深圳理工大学（SUAT）大一本科科研轮转机制详解：分组方式、实验室参观实践流程与专业方向探索经验。
 - [大学英语四六级指南](https://suat-handbook.netlify.app/docs/%E5%AD%A6%E4%B8%9A%E6%8C%87%E5%8D%97/%E5%A4%A7%E5%AD%A6%E8%8B%B1%E8%AF%AD%E5%9B%9B%E5%85%AD%E7%BA%A7%E6%8C%87%E5%8D%97): 深圳理工大学（深理工，SUAT）大学英语四六级（CET-4 / CET-6）报考指南：毕业要求、首次报考时间、次数限制与校内考场安排说明。
 - [绩点换算方式](https://suat-handbook.netlify.app/docs/%E5%AD%A6%E4%B8%9A%E6%8C%87%E5%8D%97/%E7%BB%A9%E7%82%B9%E6%8D%A2%E7%AE%97%E6%96%B9%E5%BC%8F): 深圳理工大学（深理工，SUAT）本科课程成绩与 GPA 绩点换算对照表（五级制与二级制标准说明）。

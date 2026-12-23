@@ -18,7 +18,7 @@ import styles from "./index.module.css";
 const categories = [
   {
     title: "🎓 新生启程",
-    description: "入学 Checklist、军训攻略、自我介绍与真实就读体验",
+    description: "入学 Checklist、军训攻略、自我介绍与了解深理工",
     to: "/docs/新生指南",
     color: "#62aef0",
   },
@@ -36,7 +36,7 @@ const categories = [
   },
   {
     title: "📚 学业与科研",
-    description: "大一基础课、学习资源、四六级、科研轮转、绩点与专业分流",
+    description: "大一基础课、学习资源、四六级、科研轮转与绩点换算",
     to: "/docs/学业指南",
     color: "#2a9d99",
   },

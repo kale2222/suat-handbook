@@ -23,8 +23,3 @@ status = 301
 from = "/docs/学业指南/零信任VPN操作指引"
 to = "/docs/办事指南/零信任VPN操作指引"
 status = 301
-
-[[redirects]]
-from = "/docs/校园生活/深理工就读体验"
-to = "/docs/新生指南/深理工就读体验"
-status = 301
