@@ -1,5 +1,5 @@
 {
-  "$comment": "免费开源方案：通过微信读书 Web 接口（参考 rachelos/we-mp-rss weread_mp 实现）直接拉取固定深理工公众号更新，无需付费 API、无需本地 Docker。已实测打通 10 个深理工官方/招生/书院/心理/图书馆/学工公众号。",
+  "$comment": "免费开源方案：通过微信读书 Web 接口（参考 rachelos/we-mp-rss weread_mp 实现）直接拉取固定深理工公众号更新，无需付费 API、无需本地 Docker。已实测打通全部 11 个深理工官方/招生/书院/心理/图书馆/学工公众号。",
   "timezone": "Asia/Shanghai",
   "wereadAccounts": [
     {
@@ -14,9 +14,8 @@
     },
     {
       "name": "深圳理工大学研究生招生",
-      "bookId": "",
-      "sampleUrl": "",
-      "enabled": false
+      "bookId": "MP_WXS_3634324441",
+      "enabled": true
     },
     {
       "name": "SUAT学生工作",
