@@ -126,7 +126,7 @@ describe('assertKnowledgeIndex', () => {
           sourceType: 'student',
           lastVerified: null,
           priority: 50,
-          contributors: ['尹家欢'],
+          contributors: ['kale'],
         }],
         chunks: [{
           id: 'campus-card#校园卡补办',

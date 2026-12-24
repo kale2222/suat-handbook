@@ -1,6 +1,6 @@
 ---
 description: 深圳理工大学（深理工，SUAT）新生启程总览：提供新生入学 Checklist 与军训攻略，并直达学业与科研指南。
-contributors: [尹家欢]
+contributors: [kale]
 ---
 
 # 新生启程

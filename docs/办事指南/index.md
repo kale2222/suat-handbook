@@ -1,6 +1,6 @@
 ---
 description: 深圳理工大学（深理工，SUAT）校内办事与工具指南索引：涵盖服务平台、校园网与 VPN、卡片证件办理、电费、快递外卖、打印、场馆预约与大学生 AI 工具推荐。
-contributors: [尹家欢]
+contributors: [kale]
 ---
 
 # 办事与工具

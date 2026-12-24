@@ -1,7 +1,7 @@
 ---
 sidebar_position: 1
 description: 深圳理工大学（深理工，SUAT）本科新生入学 Checklist：按录取后出发前、报到当天、入学第一周、学期初进阶四阶段梳理必办事项与直达攻略。
-contributors: [尹家欢]
+contributors: [kale]
 ---
 
 # 新生入学 Checklist

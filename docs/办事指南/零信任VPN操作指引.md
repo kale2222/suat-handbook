@@ -1,6 +1,6 @@
 ---
 description: 深圳理工大学（深理工，SUAT）零信任 VPN 校外接入操作指引，用于校外访问教务系统、知网与校内学术资源。
-contributors: [尹家欢]
+contributors: [kale]
 ---
 
 # 零信任 VPN 操作指引

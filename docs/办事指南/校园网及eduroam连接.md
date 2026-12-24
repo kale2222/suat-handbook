@@ -1,6 +1,6 @@
 ---
 description: 深圳理工大学（SUAT）主校区校园网接入指南、免费领网线地点、全球高校通用 Wi-Fi（eduroam）配置、正版软件与校外 VPN 访问及网络故障报修入口。
-contributors: [尹家欢]
+contributors: [kale]
 ---
 
 # 校园网及 eduroam 连接

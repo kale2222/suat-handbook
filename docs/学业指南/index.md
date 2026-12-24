@@ -1,6 +1,6 @@
 ---
 description: 深圳理工大学（深理工，SUAT）学业指南目录：汇总大一基础课程、学习资源推荐、大学英语四六级、本科科研轮转与绩点 GPA 换算指南。
-contributors: [尹家欢]
+contributors: [kale]
 ---
 
 # 学业指南

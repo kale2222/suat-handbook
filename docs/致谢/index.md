@@ -1,6 +1,6 @@
 ---
 description: 深圳理工大学 SUAT 手册开源项目致谢页：记录维护者与所有参与内容共建的深理工同学和老师名单。
-contributors: [尹家欢]
+contributors: [kale]
 ---
 
 # 致谢
