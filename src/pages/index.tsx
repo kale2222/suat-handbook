@@ -18,7 +18,7 @@ import styles from "./index.module.css";
 const categories = [
   {
     title: "🎓 新生启程",
-    description: "入学 Checklist、军训攻略、自我介绍与了解深理工",
+    description: "入学 Checklist、军训攻略、官方指南与了解深理工",
     to: "/docs/新生指南",
     color: "#62aef0",
   },

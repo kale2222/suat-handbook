@@ -25,10 +25,9 @@
 
 ## 🎓 新生启程
 
-- [新生启程](https://suat-handbook.netlify.app/docs/%E6%96%B0%E7%94%9F%E6%8C%87%E5%8D%97/): 深圳理工大学（深理工，SUAT）新生启程总览：提供新生入学 Checklist、军训攻略与新生自我介绍指南，并直达学业与科研指南。
+- [新生启程](https://suat-handbook.netlify.app/docs/%E6%96%B0%E7%94%9F%E6%8C%87%E5%8D%97/): 深圳理工大学（深理工，SUAT）新生启程总览：提供新生入学 Checklist 与军训攻略，并直达学业与科研指南。
 - [新生入学 Checklist](https://suat-handbook.netlify.app/docs/%E6%96%B0%E7%94%9F%E6%8C%87%E5%8D%97/%E6%96%B0%E7%94%9F%E5%85%A5%E5%AD%A6Checklist): 深圳理工大学（深理工，SUAT）本科新生入学 Checklist：按录取后出发前、报到当天、入学第一周、学期初进阶四阶段梳理必办事项与直达攻略。
 - [军训攻略](https://suat-handbook.netlify.app/docs/%E6%96%B0%E7%94%9F%E6%8C%87%E5%8D%97/%E5%86%9B%E8%AE%AD%E6%94%BB%E7%95%A5): 深圳理工大学（深理工，SUAT）本科新生军训攻略：整理发型要求、训练内容、必备物品清单与学长学姐实战经验。
-- [新生自我介绍指南](https://suat-handbook.netlify.app/docs/%E6%96%B0%E7%94%9F%E6%8C%87%E5%8D%97/%E6%96%B0%E7%94%9F%E8%87%AA%E6%88%91%E4%BB%8B%E7%BB%8D%E6%8C%87%E5%8D%97): 深圳理工大学（深理工，SUAT）本科新生自我介绍实用框架与技巧，帮助新生在破冰、书院活动与社团面试中自然表达自己。
 
 ## 🛠️ 办事与工具
 
