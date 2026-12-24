@@ -34,7 +34,7 @@
 - [办事与工具](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/): 深圳理工大学（深理工，SUAT）校内办事与工具指南索引：涵盖服务平台、校园网与 VPN、卡片证件办理、电费、快递外卖、打印、场馆预约与大学生 AI 工具推荐。
 - [深圳理工大学服务平台](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/%E6%B7%B1%E5%9C%B3%E7%90%86%E5%B7%A5%E5%A4%A7%E5%AD%A6%E6%9C%8D%E5%8A%A1%E5%B9%B3%E5%8F%B0): 深圳理工大学（SUAT）官方微信小程序「深圳理工大学服务平台」功能速查、一卡通刷脸与电费钱包说明、IT 报修入口，以及企业微信与校园邮箱白名单必做设置。
 - [打印指南](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/%E6%89%93%E5%8D%B0%E6%8C%87%E5%8D%97): 深圳理工大学（深理工，SUAT）校内自助打印点位置（各书院一楼与硕博楼天枢 4 一楼）、最新计价参考及校外应急打印点。
-- [大学生 AI 工具实用推荐](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/%E5%A4%A7%E5%AD%A6%E7%94%9FAI%E5%B7%A5%E5%85%B7%E5%AE%9E%E7%94%A8%E6%8E%A8%E8%8D%90): 大学生 AI 工具实用推荐与零成本学生福利指南：涵盖 DeepSeek、ChatGPT、Claude、Gemini、NotebookLM、GitHub Student Pack 与学术规范避坑建议。
+- [大学生 AI 工具实用推荐](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/%E5%A4%A7%E5%AD%A6%E7%94%9FAI%E5%B7%A5%E5%85%B7%E5%AE%9E%E7%94%A8%E6%8E%A8%E8%8D%90): 基于小红书高赞帖子与评论区真实反馈整理的大学生 AI 工具实用推荐：涵盖主力模型分工、百元内省钱订阅策略、高频工具避坑与期末 PPT 划重点复习法。
 - [电费缴纳](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/%E7%94%B5%E8%B4%B9%E7%BC%B4%E7%BA%B3): 深圳理工大学（深理工）宿舍电费在线缴纳图文教程，通过「深圳理工大学服务平台」小程序完成充值。
 - [卡片证件办理指南](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/%E5%8D%A1%E7%89%87%E8%AF%81%E4%BB%B6%E5%8A%9E%E7%90%86%E6%8C%87%E5%8D%97): 深圳理工大学（SUAT）学生卡/校园卡、银行卡、护照与港澳通行证签注、身份证、深圳居住证、社保医保凭证与校园电话卡办理全指南。
 - [零信任 VPN 操作指引](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/%E9%9B%B6%E4%BF%A1%E4%BB%BBVPN%E6%93%8D%E4%BD%9C%E6%8C%87%E5%BC%95): 深圳理工大学（深理工，SUAT）零信任 VPN 校外接入操作指引，用于校外访问教务系统、知网与校内学术资源。
