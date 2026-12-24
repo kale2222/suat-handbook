@@ -26,6 +26,7 @@ const config: Config = {
 
   url: "https://suat-handbook.netlify.app/",
   baseUrl: "/",
+  trailingSlash: false,
 
   headTags: [
     {

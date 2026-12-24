@@ -18,7 +18,7 @@
 
 ## 深理工手册
 
-- [深理工手册](https://suat-handbook.netlify.app/docs/%E6%B7%B1%E7%90%86%E5%B7%A5%E6%89%8B%E5%86%8C/): 深圳理工大学（深理工，SUAT）学生共建手册总入口：汇集先进院接驳车、校园卡、电费、快递、校园网 eduroam、校医院医保、宿舍与学业指南。
+- [深理工手册](https://suat-handbook.netlify.app/docs/%E6%B7%B1%E7%90%86%E5%B7%A5%E6%89%8B%E5%86%8C/): 深圳理工大学（深理工，SUAT）学生共建手册总入口：汇集校园卡、电费、快递、校园网 eduroam、校医院医保、宿舍与学业指南。
 - [深理工地图](https://suat-handbook.netlify.app/docs/%E6%B7%B1%E7%90%86%E5%B7%A5%E6%89%8B%E5%86%8C/%E6%B7%B1%E7%90%86%E5%B7%A5%E5%9C%B0%E5%9B%BE): 深圳理工大学（深理工，SUAT）光明主校区校园地图、VR 全景导览、北斗七星 22 栋楼栋功能速查表、非机动车停车位分布与常用地点汇总。
 - [深理工融媒体矩阵大全](https://suat-handbook.netlify.app/docs/%E6%B7%B1%E7%90%86%E5%B7%A5%E6%89%8B%E5%86%8C/%E8%9E%8D%E5%AA%92%E4%BD%93%E7%9F%A9%E9%98%B5): 深圳理工大学（深理工，SUAT）官方及学生融媒体矩阵大全：汇总学校、学院、书院与学生组织常用微信公众号与信息发布渠道。
 
@@ -31,7 +31,7 @@
 
 ## 🛠️ 办事与工具
 
-- [办事与工具](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/): 深圳理工大学（深理工，SUAT）校内办事与工具指南索引：涵盖服务平台、校园网与 VPN、卡片证件办理、电费、快递外卖、打印、场馆预约、接驳车与大学生 AI 工具推荐。
+- [办事与工具](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/): 深圳理工大学（深理工，SUAT）校内办事与工具指南索引：涵盖服务平台、校园网与 VPN、卡片证件办理、电费、快递外卖、打印、场馆预约与大学生 AI 工具推荐。
 - [深圳理工大学服务平台](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/%E6%B7%B1%E5%9C%B3%E7%90%86%E5%B7%A5%E5%A4%A7%E5%AD%A6%E6%9C%8D%E5%8A%A1%E5%B9%B3%E5%8F%B0): 深圳理工大学（SUAT）官方微信小程序「深圳理工大学服务平台」功能速查、一卡通刷脸与电费钱包说明、IT 报修入口，以及企业微信与校园邮箱白名单必做设置。
 - [打印指南](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/%E6%89%93%E5%8D%B0%E6%8C%87%E5%8D%97): 深圳理工大学（深理工，SUAT）校内自助打印点位置（各书院一楼与硕博楼天枢 4 一楼）、最新计价参考及校外应急打印点。
 - [大学生 AI 工具实用推荐](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/%E5%A4%A7%E5%AD%A6%E7%94%9FAI%E5%B7%A5%E5%85%B7%E5%AE%9E%E7%94%A8%E6%8E%A8%E8%8D%90): 大学生 AI 工具实用推荐与零成本学生福利指南：涵盖 DeepSeek、ChatGPT、Claude、Gemini、NotebookLM、GitHub Student Pack 与学术规范避坑建议。
@@ -39,7 +39,6 @@
 - [卡片证件办理指南](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/%E5%8D%A1%E7%89%87%E8%AF%81%E4%BB%B6%E5%8A%9E%E7%90%86%E6%8C%87%E5%8D%97): 深圳理工大学（SUAT）学生卡/校园卡、银行卡、护照与港澳通行证签注、身份证、深圳居住证、社保医保凭证与校园电话卡办理全指南。
 - [零信任 VPN 操作指引](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/%E9%9B%B6%E4%BF%A1%E4%BB%BBVPN%E6%93%8D%E4%BD%9C%E6%8C%87%E5%BC%95): 深圳理工大学（深理工，SUAT）零信任 VPN 校外接入操作指引，用于校外访问教务系统、知网与校内学术资源。
 - [体育场馆预约](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/%E4%BD%93%E8%82%B2%E5%9C%BA%E9%A6%86%E9%A2%84%E7%BA%A6): 深圳理工大学（深理工，SUAT）体育场馆预约步骤：下载「体适能」App 并使用 SUAT 学号登录预约校内运动场地。
-- [先进院接驳车时间表](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/%E5%85%88%E8%BF%9B%E9%99%A2%E6%8E%A5%E9%A9%B3%E8%BD%A6%E6%97%B6%E9%97%B4%E8%A1%A8): 深圳理工大学（光明校区）往返中科院深圳先进院（西丽校区）接驳车最新发车时间表与乘车工卡须知（GK23 停运后更新）。
 - [校园卡补办](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/%E6%A0%A1%E5%9B%AD%E5%8D%A1%E8%A1%A5%E5%8A%9E): 深圳理工大学（深理工，SUAT）校园卡遗失挂失与党群服务中心（天璇楼下）自助补办机流程图文指引。
 - [校园快递指南](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/%E6%A0%A1%E5%9B%AD%E5%BF%AB%E9%80%92%E6%8C%87%E5%8D%97): 深圳理工大学（深理工）校园快递收货地址填写、快递柜点位与菜鸟驿站大件取件攻略。
 - [校园网及 eduroam 连接](https://suat-handbook.netlify.app/docs/%E5%8A%9E%E4%BA%8B%E6%8C%87%E5%8D%97/%E6%A0%A1%E5%9B%AD%E7%BD%91%E5%8F%8Aeduroam%E8%BF%9E%E6%8E%A5): 深圳理工大学（SUAT）主校区校园网接入指南、免费领网线地点、全球高校通用 Wi-Fi（eduroam）配置、正版软件与校外 VPN 访问及网络故障报修入口。
@@ -61,7 +60,7 @@
 - [学业指南](https://suat-handbook.netlify.app/docs/%E5%AD%A6%E4%B8%9A%E6%8C%87%E5%8D%97/): 深圳理工大学（深理工，SUAT）学业指南目录：汇总大一基础课程、学习资源推荐、大学英语四六级、本科科研轮转与绩点 GPA 换算指南。
 - [本科-科研轮转指南](https://suat-handbook.netlify.app/docs/%E5%AD%A6%E4%B8%9A%E6%8C%87%E5%8D%97/%E6%9C%AC%E7%A7%91-%E7%A7%91%E7%A0%94%E8%BD%AE%E8%BD%AC%E6%8C%87%E5%8D%97): 深圳理工大学（SUAT）大一本科科研轮转机制详解：分组方式、实验室参观实践流程与专业方向探索经验。
 - [大学英语四六级指南](https://suat-handbook.netlify.app/docs/%E5%AD%A6%E4%B8%9A%E6%8C%87%E5%8D%97/%E5%A4%A7%E5%AD%A6%E8%8B%B1%E8%AF%AD%E5%9B%9B%E5%85%AD%E7%BA%A7%E6%8C%87%E5%8D%97): 深圳理工大学（深理工，SUAT）大学英语四六级（CET-4 / CET-6）报考指南：毕业要求、首次报考时间、次数限制与校内考场安排说明。
-- [绩点换算方式](https://suat-handbook.netlify.app/docs/%E5%AD%A6%E4%B8%9A%E6%8C%87%E5%8D%97/%E7%BB%A9%E7%82%B9%E6%8D%A2%E7%AE%97%E6%96%B9%E5%BC%8F): 深圳理工大学（深理工，SUAT）本科课程成绩与 GPA 绩点换算对照表（五级制与二级制标准说明）。
+- [绩点换算方式](https://suat-handbook.netlify.app/docs/%E5%AD%A6%E4%B8%9A%E6%8C%87%E5%8D%97/%E7%BB%A9%E7%82%B9%E6%8D%A2%E7%AE%97%E6%96%B9%E5%BC%8F): 深圳理工大学（深理工，SUAT）本科课程成绩与 GPA 绩点换算对照表（五级制与二级制标准说明），附在线 GPA 计算器。
 - [课程学习资源推荐及建议](https://suat-handbook.netlify.app/docs/%E5%AD%A6%E4%B8%9A%E6%8C%87%E5%8D%97/%E8%AF%BE%E7%A8%8B%E5%AD%A6%E4%B9%A0%E8%B5%84%E6%BA%90%E6%8E%A8%E8%8D%90%E5%8F%8A%E5%BB%BA%E8%AE%AE): 深圳理工大学（深理工，SUAT）新生课程学习资源推荐与入学前准备建议，解答开学前是否需要提前预习及如何高效利用学习资源。
 - [深理工基础课程学习](https://suat-handbook.netlify.app/docs/%E5%AD%A6%E4%B8%9A%E6%8C%87%E5%8D%97/%E6%B7%B1%E7%90%86%E5%B7%A5%E5%9F%BA%E7%A1%80%E8%AF%BE%E7%A8%8B%E5%AD%A6%E4%B9%A0): 深圳理工大学（深理工，SUAT）大一基础课程学习指南：结合 2025 级本科生实际修课经验，介绍课程设置、分班方式与考核形式。
 
