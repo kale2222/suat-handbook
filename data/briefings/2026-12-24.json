@@ -1,19 +1,19 @@
 {
   "date": "2026-12-24",
-  "generatedAt": "2026-12-24T20:09:23.992Z",
-  "publishedDaily": false,
-  "headlineKeywords": "脑机接口战略合作、康复研发中心成立",
-  "summary": "深理工与翔宇医疗共建脑机接口康复研发中心",
+  "generatedAt": "2026-12-25T20:02:16.246Z",
+  "publishedDaily": true,
+  "headlineKeywords": "脑机接口合作与研发工程师招聘",
+  "summary": "脑机接口康复中心成立与华中数控招聘信息",
   "items": [
     {
       "section": "research",
       "tag": "科研动态",
       "extraTags": [],
-      "title": "深圳理工大学、总医院与翔宇医疗达成战略合作，成立脑机接口康复研发中心",
+      "title": "深圳理工大学与翔宇医疗共建脑机接口康复研发中心",
       "quickLabel": "脑机接口康复研发中心成立",
-      "coreContent": "深圳理工大学、总医院与翔宇医疗签署战略合作协议，共建脑机接口康复研发中心和神经调控康复中心",
+      "coreContent": "深圳理工大学、总医院与翔宇医疗达成战略合作，成立脑机接口康复研发中心和神经调控康复中心",
       "audience": "",
-      "timeOrDeadline": "12月24日上午",
+      "timeOrDeadline": "2026-12-24",
       "expiresAt": null,
       "locationOrMethod": "",
       "sourceName": "深圳理工大学",
@@ -21,7 +21,24 @@
       "sourceUrl": "https://mp.weixin.qq.com/s/0fZetILoFsM5GHVcKNKlXA",
       "affectsDocPath": null,
       "affectsDocNote": null
+    },
+    {
+      "section": "deadline",
+      "tag": "截止提醒",
+      "extraTags": [],
+      "title": "深圳华中数控研发工程师招聘",
+      "quickLabel": "研发工程师招聘截止12月31日",
+      "coreContent": "深圳华中数控招聘数控系统应用开发方向研发工程师，硕士学历，年薪15万-25万",
+      "audience": "2026届硕士毕业生",
+      "timeOrDeadline": "2026年12月31日",
+      "expiresAt": "2026-12-31",
+      "locationOrMethod": "简历投递邮箱：zh.yu@suat-sz.edu.cn",
+      "sourceName": "SUAT学生工作",
+      "publishedDate": "2026-12-24",
+      "sourceUrl": "https://mp.weixin.qq.com/s/9ACWoexiYWTBx4bmHRh5Mg",
+      "affectsDocPath": null,
+      "affectsDocNote": null
     }
   ],
-  "shareText": "📌 深理工简报｜2026-12-24\n深理工与翔宇医疗共建脑机接口康复研发中心\n\n🔬【科研】脑机接口康复研发中心成立（12月24日上午）\n\n👉 完整简报与原文链接：https://suat-handbook.netlify.app/briefing"
+  "shareText": "📌 深理工简报｜2026-12-24\n脑机接口康复中心成立与华中数控招聘信息\n\n⏰【截止】研发工程师招聘截止12月31日（2026年12月31日）\n🔬【科研】脑机接口康复研发中心成立（2026-12-24）\n\n👉 完整简报与原文链接：https://suat-handbook.netlify.app/briefing/2026-12-24"
 }
