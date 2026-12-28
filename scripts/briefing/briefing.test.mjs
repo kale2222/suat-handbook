@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import {
   addDays,
   buildDateWindow,
+  callChatCompletionsWithRetry,
   cleanOptionalField,
   escapeMdxText,
   formatShortRange,
@@ -599,6 +600,34 @@ test("Weekly reader merges JSON (including publishedDaily: false) + legacy MD fa
     assert.ok(shareText.includes("https://suat-handbook.netlify.app/briefing/2026-w51"));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("callChatCompletionsWithRetry disables thinking for Zhipu glm-4.5+ models", async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedBody = null;
+  globalThis.fetch = async (_url, opts) => {
+    capturedBody = JSON.parse(opts.body);
+    return new Response(
+      JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({ ok: true }) } }],
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  };
+  try {
+    const result = await callChatCompletionsWithRetry({
+      apiKey: "test-key",
+      baseUrl: "https://open.bigmodel.cn/api/paas/v4",
+      model: "glm-4.5-flash",
+      messages: [{ role: "user", content: "hi" }],
+      timeoutMs: 5000,
+      maxAttempts: 1,
+    });
+    assert.deepEqual(result, { ok: true });
+    assert.deepEqual(capturedBody.thinking, { type: "disabled" });
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });
 

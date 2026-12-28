@@ -192,12 +192,14 @@ export async function callChatCompletionsWithRetry({
   }
 
   let useJsonMode = true;
+  let disableThinking =
+    /bigmodel\.cn/i.test(host) || /^glm-4\.[5-9]/i.test(String(model || ""));
   let lastError;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     const started = Date.now();
     console.log(
-      `[info] [LLM] POST ${host} model=${model} jsonMode=${useJsonMode} (attempt ${attempt}/${maxAttempts})...`
+      `[info] [LLM] POST ${host} model=${model} jsonMode=${useJsonMode} thinking=${disableThinking ? "disabled" : "default"} (attempt ${attempt}/${maxAttempts})...`
     );
 
     const payload = {
@@ -205,6 +207,7 @@ export async function callChatCompletionsWithRetry({
       temperature,
       messages,
       ...(useJsonMode ? { response_format: { type: "json_object" } } : {}),
+      ...(disableThinking ? { thinking: { type: "disabled" } } : {}),
     };
 
     try {
@@ -223,6 +226,11 @@ export async function callChatCompletionsWithRetry({
 
       if (!res.ok) {
         const errBody = await res.text().catch(() => "");
+        if (res.status === 400 && disableThinking && /thinking/i.test(errBody)) {
+          console.warn("[warn] [LLM] Provider rejected thinking=disabled; retrying without it.");
+          disableThinking = false;
+          continue;
+        }
         if (res.status === 400 && useJsonMode && /response_format|json_object/i.test(errBody)) {
           console.warn("[warn] [LLM] Provider rejected response_format=json_object; retrying without it.");
           useJsonMode = false;
